@@ -4,6 +4,10 @@ import { createFern } from './heroes/fern.mjs';
 import { createPixel } from './heroes/pixel.mjs';
 import { createTide } from './heroes/tide.mjs';
 import { createEmber } from './heroes/ember.mjs';
+import { createBolt } from './heroes/bolt.mjs';
+import { createNova } from './heroes/nova.mjs';
+import { createBramble } from './heroes/bramble.mjs';
+import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
 import { WAVE_MS, ease, frameRate, gestureAt, pose } from './pose.mjs';
 import { applyGesture } from './moves.mjs';
@@ -49,6 +53,7 @@ scene.add(blobShadow());
 
 const BUILDERS = {
   comet: createComet, fern: createFern, pixel: createPixel, tide: createTide, ember: createEmber,
+  bolt: createBolt, nova: createNova, bramble: createBramble, zip: createZip,
 };
 const built = {};
 let heroId = '';

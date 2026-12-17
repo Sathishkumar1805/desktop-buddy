@@ -8,6 +8,10 @@ or taskbar. Pick one from the tray menu:
 - **Pixel**, a robot with a screen face
 - **Tide**, a diver with a round helmet
 - **Ember**, a fox with a scarf
+- **Bolt**, a tinkerer with a backpack thruster
+- **Nova**, a sky guardian with star-shaped hair
+- **Bramble**, a gentle knight with a wooden door for a shield
+- **Zip**, a gecko courier
 
 Each waves when it arrives and has its own idle habit. Choose **Follow cursor** in the tray menu to have it
 tag along instead. Clicks pass straight through it, and it never takes keyboard

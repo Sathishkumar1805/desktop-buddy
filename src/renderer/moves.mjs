@@ -75,6 +75,60 @@ export const MOVES = {
       pose.headTilt = mix(pose.headTilt, -0.22, k);
     },
   },
+  bolt: {
+    // A salute with the wrench, tapped twice.
+    wave(pose, p, k) {
+      oneArmWave(pose, k, Math.max(0, swing(p, 2)) * 0.3, 2.35);
+    },
+    // The thruster sputters and lifts Bolt off the ground.
+    quirk(pose, p, k) {
+      pose.bob += (0.24 + swing(p, 9) * 0.05) * k;
+      pose.legSwing = mix(pose.legSwing, 0.25 + swing(p, 4) * 0.2, k);
+      pose.armL = mix(pose.armL, 0.8, k);
+      pose.armR = mix(pose.armR, 0.8, k);
+    },
+  },
+  nova: {
+    // A two-finger salute that flicks outward.
+    wave(pose, p, k) {
+      oneArmWave(pose, k, p > 0.6 ? -0.5 : 0, 2.6);
+      pose.headTilt = mix(pose.headTilt, 0.08, k);
+    },
+    // Juggles a small star (see nova.mjs).
+    quirk(pose, p, k) {
+      pose.armL = mix(pose.armL, 1.15 + swing(p, 3) * 0.3, k);
+      pose.armR = mix(pose.armR, 1.15 - swing(p, 3) * 0.3, k);
+      pose.headTurn = -swing(p, 1.5) * 0.3 * k;
+    },
+  },
+  bramble: {
+    // Reaches across and knocks on the door shield.
+    wave(pose, p, k) {
+      pose.armR = mix(pose.armR, -0.75 + Math.max(0, swing(p, 4)) * 0.35, k);
+      pose.armForward = 1.4 * k;
+      pose.headTurn = -0.3 * k;
+    },
+    // Ducks behind the door and peeks out (see bramble.mjs).
+    quirk(pose, p, k) {
+      pose.bob -= 0.08 * k;
+      pose.headTilt = mix(pose.headTilt, -0.28, k);
+    },
+  },
+  zip: {
+    // The tail does the waving (see zip.mjs); a small hand joins in.
+    wave(pose, p, k) {
+      pose.armL = mix(pose.armL, 1.3 + swing(p, 3) * 0.2, k);
+      pose.lean += -0.1 * k;
+    },
+    // Sticks to an invisible wall and tilts sideways.
+    quirk(pose, p, k) {
+      pose.lean = mix(pose.lean, 0.27, k);
+      pose.bob += 0.25 * k;
+      pose.armL = mix(pose.armL, 1.9, k);
+      pose.armR = mix(pose.armR, 1.4, k);
+      pose.headTilt = mix(pose.headTilt, -0.2, k);
+    },
+  },
 };
 
 /** Return `pose` with the hero's gesture applied. */
