@@ -1,15 +1,20 @@
 'use strict';
 const path = require('node:path');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, screen } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, powerMonitor, screen } = require('electron');
 const HEROES = require('./heroes');
 const reminders = require('./reminders');
+const settings = require('./settings');
 const { bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
 const { startDrag, dragTo } = require('./drag');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
 
-const SIZE = { width: 160, height: 180 };
+const BASE_SIZE = { width: 160, height: 180 };
 const BUBBLE_SIZE = { width: 220, height: 100 };
 const BUBBLE_MS = 12000;
+
+let prefs = { ...settings.DEFAULTS };
+let prefsFile = '';
+let size = { ...BASE_SIZE };
 
 let win = null;
 let tray = null;
@@ -23,13 +28,23 @@ let lastCursor = { x: 0, y: 0 };
 let lastSent = '';
 let drag = null; // set while the buddy is being held
 let catching = false; // true while the cursor is over the character
-let anchor = null; // where the buddy was dropped, for "Stay put"
 let bubble = null; // speech bubble window, created when first needed
 let bubbleText = '';
 let bubbleTimer = null;
 let schedule = null;
-let follow = false; // off by default: the buddy stays put
-let hero = HEROES[0];
+
+const heroName = () => HEROES.find((h) => h.id === prefs.hero).name;
+const sizeFor = (name) => ({
+  width: Math.round(BASE_SIZE.width * settings.SIZES[name]),
+  height: Math.round(BASE_SIZE.height * settings.SIZES[name]),
+});
+
+/** Remember a choice and keep the tray in step with it. */
+function choose(change) {
+  prefs = { ...prefs, ...change };
+  settings.save(prefsFile, prefs);
+  if (tray) buildTrayMenu();
+}
 
 /** A transparent, click-through window that floats and never takes focus. */
 function createOverlay(size, page) {
@@ -112,6 +127,7 @@ function remind(kind) {
 }
 
 function checkReminders() {
+  if (prefs.paused) return;
   const result = reminders.check(schedule, {
     now: Date.now(),
     idleS: powerMonitor.getSystemIdleTime(),
@@ -121,15 +137,24 @@ function checkReminders() {
   if (result.due) remind(result.due);
 }
 
-function setReminderMinutes(minutes) {
+/** Count again from now, using the current reminder choices. */
+function restartReminders() {
+  const minutes = prefs.remindersOn ? prefs.reminderMinutes : 0;
   schedule = reminders.setMinutes(schedule, Date.now(), minutes);
-  if (!minutes) hush();
-  buildTrayMenu();
+}
+
+function setReminders(change) {
+  choose(change);
+  restartReminders();
+  if (!prefs.remindersOn) hush();
 }
 
 function createWindow() {
-  pos = homePosition(SIZE, screen.getPrimaryDisplay().workArea);
-  win = createOverlay({ ...SIZE, x: pos.x, y: pos.y }, 'index.html');
+  size = sizeFor(prefs.size);
+  pos = homePosition(size, screen.getPrimaryDisplay().workArea);
+  pos = restingSpot();
+  const at = { x: Math.round(pos.x), y: Math.round(pos.y) };
+  win = createOverlay({ ...size, ...at }, 'index.html');
 
   win.once('ready-to-show', () => {
     win.showInactive();
@@ -148,7 +173,7 @@ function moveTo(next) {
   pos = next;
   // setBounds, not setPosition: keeps the size fixed when crossing displays
   // with different scale factors on Windows.
-  const bounds = { x: Math.round(pos.x), y: Math.round(pos.y), ...SIZE };
+  const bounds = { x: Math.round(pos.x), y: Math.round(pos.y), ...size };
   const current = win.getBounds();
   if (Object.keys(bounds).some((key) => bounds[key] !== current[key])) {
     win.setBounds(bounds);
@@ -183,7 +208,7 @@ function press() {
 function release() {
   if (!drag) return;
   if (!drag.moved) state = requestWave(state, Date.now()); // a single click waves
-  else if (!follow) anchor = { ...pos };
+  else if (!prefs.follow) choose({ anchor: { x: Math.round(pos.x), y: Math.round(pos.y) } });
   drag = null;
   poke();
 }
@@ -205,43 +230,96 @@ function wake() {
   setCatching(false);
   lastCursor = screen.getCursorScreenPoint();
   last = lastActive = Date.now();
+  if (prefs.paused) {
+    park();
+    return;
+  }
   state = requestWave(state, last);
   tick();
 }
 
+/** Paused: stand on the resting spot, with no loop running and clicks passing through. */
+function park() {
+  stopLoop();
+  drag = null;
+  setCatching(false);
+  hush();
+  moveTo(restingSpot());
+  state = { name: 'idle', waveAt: state.waveAt };
+  send(false);
+}
+
 /** React now to a mode or monitor change instead of waiting for the next poll. */
 function poke() {
+  if (prefs.paused) {
+    if (win && win.isVisible()) park();
+    return;
+  }
   if (!timer) return;
   stopLoop();
   last = Date.now() - 33;
   tick();
 }
 
-function setHero(next) {
-  hero = next;
-  win.webContents.send('buddy:hero', hero.id);
+function setHero(id) {
+  choose({ hero: id });
+  win.webContents.send('buddy:hero', id);
   wake();
-  buildTrayMenu();
 }
 
-function setFollow(next) {
-  follow = next;
+function setFollow(follow) {
+  choose({ follow });
   if (!follow) facing = -1;
   lastActive = Date.now();
   poke();
+}
+
+function setPaused(paused) {
+  choose({ paused });
+  win.webContents.send('buddy:paused', paused);
+  if (paused) {
+    park();
+    return;
+  }
+  restartReminders();
+  wake();
+}
+
+/** Grow or shrink about the buddy's feet, so it stays where it stands. */
+function setSize(name) {
+  const next = sizeFor(name);
+  const shift = (p) => ({
+    x: Math.round(p.x + (size.width - next.width) / 2), y: Math.round(p.y + size.height - next.height),
+  });
+  pos = shift(pos);
+  const anchor = prefs.anchor && shift(prefs.anchor);
+  size = next;
+  choose({ size: name, anchor });
+  const center = { x: Math.round(pos.x + size.width / 2), y: Math.round(pos.y + size.height / 2) };
+  moveTo(clampToArea(pos, size, screen.getDisplayNearestPoint(center).workArea));
+  poke();
+}
+
+/** Only an installed app can register itself; from source it would register Electron. */
+function setLoginItem(openAtLogin) {
+  app.setLoginItemSettings({ openAtLogin });
+  if (openAtLogin && !app.getLoginItemSettings().openAtLogin) {
+    dialog.showErrorBox('Desktop Buddy', 'The system did not allow start at login. '
+      + 'Add Desktop Buddy yourself in your system\'s login or startup apps settings.');
+  }
   buildTrayMenu();
 }
 
 /** The spot the buddy stands on when it is not flying. */
 function restingSpot() {
-  if (!follow) {
-    if (!anchor) return homePosition(SIZE, screen.getPrimaryDisplay().workArea);
+  if (!prefs.follow) {
+    const { anchor } = prefs;
+    if (!anchor) return homePosition(size, screen.getPrimaryDisplay().workArea);
     // Keep the drop spot on screen if monitors or the Dock change.
-    const spot = { x: Math.round(anchor.x), y: Math.round(anchor.y) };
-    return clampToArea(anchor, SIZE, screen.getDisplayNearestPoint(spot).workArea);
+    return clampToArea(anchor, size, screen.getDisplayNearestPoint(anchor).workArea);
   }
-  const center = { x: Math.round(pos.x + SIZE.width / 2), y: Math.round(pos.y + SIZE.height / 2) };
-  return landingPosition(pos, SIZE, screen.getDisplayNearestPoint(center).workArea);
+  const center = { x: Math.round(pos.x + size.width / 2), y: Math.round(pos.y + size.height / 2) };
+  return landingPosition(pos, size, screen.getDisplayNearestPoint(center).workArea);
 }
 
 function tick() {
@@ -256,31 +334,31 @@ function tick() {
   const rest = restingSpot();
   const grounded = Math.hypot(rest.x - pos.x, rest.y - pos.y) < 0.5;
   state = nextState(state, {
-    now, follow, stillMs: now - lastActive, grounded, dragging: Boolean(drag),
+    now, follow: prefs.follow, stillMs: now - lastActive, grounded, dragging: Boolean(drag),
   });
 
   let target = null;
   if (drag) {
     const area = screen.getDisplayNearestPoint(cursor).workArea;
-    const held = dragTo(drag, cursor, pos, SIZE, area);
+    const held = dragTo(drag, cursor, pos, size, area);
     drag = held.drag;
     moveTo(held.pos);
   } else if (state.name === 'follow') {
-    target = targetFor(cursor, SIZE, screen.getDisplayNearestPoint(cursor).workArea);
-    facing = cursor.x < pos.x + SIZE.width / 2 ? -1 : 1;
+    target = targetFor(cursor, size, screen.getDisplayNearestPoint(cursor).workArea);
+    facing = cursor.x < pos.x + size.width / 2 ? -1 : 1;
   } else if (state.name === 'land') {
     target = rest;
   }
   let moving = false;
   if (target) {
-    const next = step(pos, target, dt);
+    const next = step(pos, target, dt * settings.SPEEDS[prefs.speed]);
     moving = Math.hypot(next.x - pos.x, next.y - pos.y) > 0.3;
     moveTo(next);
   }
 
   send(moving);
   const near = !drag && probe(cursor);
-  timer = setTimeout(tick, pollDelay(state.name, follow, near));
+  timer = setTimeout(tick, pollDelay(state.name, prefs.follow, near));
 }
 
 function stopLoop() {
@@ -310,30 +388,51 @@ function buildTrayMenu() {
     { label: 'Desktop Buddy', enabled: false },
     { type: 'separator' },
     ...HEROES.map((h) => ({
-      label: h.name, type: 'radio', checked: h === hero, click: () => setHero(h),
+      label: h.name, type: 'radio', checked: h.id === prefs.hero, click: () => setHero(h.id),
     })),
     { type: 'separator' },
-    { label: 'Stay put', type: 'radio', checked: !follow, click: () => setFollow(false) },
-    { label: 'Follow cursor', type: 'radio', checked: follow, click: () => setFollow(true) },
+    { label: 'Stay put', type: 'radio', checked: !prefs.follow, click: () => setFollow(false) },
+    { label: 'Follow cursor', type: 'radio', checked: prefs.follow, click: () => setFollow(true) },
     { type: 'separator' },
+    { label: 'Pause', type: 'checkbox', checked: prefs.paused, click: () => setPaused(!prefs.paused) },
+    { label: 'Size', submenu: radios('size', { small: 'Small', medium: 'Medium', large: 'Large' }, setSize) },
+    { label: 'Speed', submenu: radios('speed', { slow: 'Slow', normal: 'Normal', fast: 'Fast' },
+      (speed) => choose({ speed })) },
     {
       label: 'Reminders',
       submenu: [
-        ...[0, ...reminders.INTERVALS_MIN].map((minutes) => ({
-          label: minutes ? `Every ${minutes} minutes` : 'Off',
+        { label: 'Reminders on', type: 'checkbox', checked: prefs.remindersOn,
+          click: () => setReminders({ remindersOn: !prefs.remindersOn }) },
+        { type: 'separator' },
+        ...reminders.INTERVALS_MIN.map((minutes) => ({
+          label: `Every ${minutes} minutes`,
           type: 'radio',
-          checked: schedule.minutes === minutes,
-          click: () => setReminderMinutes(minutes),
+          checked: prefs.reminderMinutes === minutes,
+          enabled: prefs.remindersOn,
+          click: () => setReminders({ reminderMinutes: minutes }),
         })),
         { type: 'separator' },
-        { label: 'Remind me now', click: () => remind('stretch') },
+        { label: 'Remind me now', enabled: !prefs.paused, click: () => remind('stretch') },
       ],
     },
+    {
+      label: app.isPackaged ? 'Start at login' : 'Start at login (installed app only)',
+      type: 'checkbox',
+      enabled: app.isPackaged,
+      checked: app.isPackaged && app.getLoginItemSettings().openAtLogin,
+      click: (item) => setLoginItem(item.checked),
+    },
     { type: 'separator' },
-    { label: visible ? `Hide ${hero.name}` : `Show ${hero.name}`, click: () => setVisible(!visible) },
+    { label: visible ? `Hide ${heroName()}` : `Show ${heroName()}`, click: () => setVisible(!visible) },
     { type: 'separator' },
     { label: 'Quit Desktop Buddy', click: () => app.quit() },
   ]));
+}
+
+function radios(key, labels, pick) {
+  return Object.entries(labels).map(([value, label]) => ({
+    label, type: 'radio', checked: prefs[key] === value, click: () => pick(value),
+  }));
 }
 
 function createTray() {
@@ -352,7 +451,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (process.platform === 'darwin') app.dock.hide();
     ipcMain.on('buddy:ready', () => {
-      win.webContents.send('buddy:hero', hero.id);
+      win.webContents.send('buddy:hero', prefs.hero);
+      win.webContents.send('buddy:paused', prefs.paused);
       wake();
     });
     // Only our own page may report hits and presses.
@@ -360,7 +460,10 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('buddy:hit', own((hit) => { if (!drag) setCatching(hit === true); }));
     ipcMain.on('buddy:press', own(press));
     ipcMain.on('buddy:release', own(release));
+    prefsFile = path.join(app.getPath('userData'), 'settings.json');
+    prefs = settings.load(prefsFile);
     schedule = reminders.createSchedule(Date.now());
+    restartReminders();
     createWindow();
     createTray();
     setInterval(checkReminders, 1000);

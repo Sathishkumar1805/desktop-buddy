@@ -12,7 +12,7 @@ import { applyPose } from './rig.mjs';
 import { dangle, doze, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
 import { applyGesture } from './moves.mjs';
 
-const W = 160;
+const W = 160; // the camera's shape; the window may be any size with this ratio
 const H = 180;
 const canvas = document.getElementById('buddy');
 const renderer = new THREE.WebGLRenderer({
@@ -105,6 +105,7 @@ let sleepiness = 0;
 let held = 0;
 let landedAt = -Infinity;
 let visible = true;
+let paused = false;
 let travel = 0;
 let facing = 1;
 let last = performance.now();
@@ -113,7 +114,7 @@ let timer = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   renderer.setPixelRatio(Math.min(dpr, 2));
-  renderer.setSize(W, H, false);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
   // Re-run when the window moves to a display with a different scale.
   matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', resize, { once: true });
 }
@@ -122,6 +123,13 @@ function resize() {
 // (120 Hz on some screens) even when most frames are skipped.
 function frame() {
   const now = performance.now();
+  if (paused) {
+    // One still frame, awake and at rest; nothing is scheduled.
+    applyPose(hero, pose(1000, { travel: 0, facing: motion.facing })); // 0 would be mid-blink
+    drift(now, 0);
+    renderer.render(scene, camera);
+    return;
+  }
   const dt = Math.min(now - last, 100);
   last = now;
   travel = ease(travel, motion.moving ? 1 : 0, dt, 220);
@@ -161,7 +169,7 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const shown = (object) => !object || (object.visible && shown(object.parent));
 window.desktopBuddy.onProbe(({ x, y }) => {
-  pointer.set((x / W) * 2 - 1, 1 - (y / H) * 2);
+  pointer.set((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2);
   raycaster.setFromCamera(pointer, camera);
   window.desktopBuddy.hit(raycaster.intersectObject(hero.root, true).some((h) => shown(h.object)));
 });
@@ -176,6 +184,8 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, () => window.desktopBuddy.release());
 }
 
+window.desktopBuddy.onPaused((next) => { paused = next; update(); });
+window.addEventListener('resize', () => { resize(); update(); });
 window.desktopBuddy.onHero((id) => { show(id); update(); });
 window.desktopBuddy.onVisible((next) => { visible = next; update(); });
 document.addEventListener('visibilitychange', update);

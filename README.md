@@ -15,17 +15,26 @@ or taskbar. Pick one from the tray menu:
 
 Each waves when it arrives and has its own idle habit.
 
+**Settings** are in the tray menu and are remembered after you quit:
+
+- **Pause:** freezes your buddy and stops reminders. Clicks pass through it.
+- **Size:** small, medium or large.
+- **Speed:** how fast it flies and lands.
+- **Reminders on**, and how often.
+- **Start at login:** available in the installed app, not when run from source.
+
+Your hero, follow mode and the spot you dropped it are saved too.
+
 **Drag** your hero to move it, or **click** it to get a wave. Only the character
 itself catches clicks; the space around it passes them to the app underneath. In
-**Stay put** mode it stays where you drop it (not yet remembered after quitting).
+**Stay put** mode it stays where you drop it.
 In **Follow cursor** mode it flies ahead of the mouse, so switch to Stay put to
 grab it.
 
 **Reminders:** your buddy waves and shows a speech bubble, taking turns between
 stretching and drinking water. Set the interval (or turn them off) under
 **Reminders** in the tray menu; the default is every 30 minutes. Five minutes
-without keyboard or mouse input counts as a break and restarts the count. The
-choice is not yet saved after quitting.
+without keyboard or mouse input counts as a break and restarts the count.
 
 What your buddy does:
 
@@ -45,8 +54,6 @@ Needs Node.js 22.12 or newer.
 
     npm ci
     npm start
-
-Your choice is not yet saved between launches.
 
 Use the comet icon in the menu bar (macOS) or system tray (Windows) to hide or
 quit.
