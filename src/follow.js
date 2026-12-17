@@ -32,4 +32,9 @@ function step(pos, target, dtMs) {
   return { x, y };
 }
 
-module.exports = { OFFSET, clampToArea, targetFor, step };
+/** How long to wait before looking at the cursor again. Slower once all is still. */
+function pollDelay(idleMs) {
+  return idleMs < 500 ? 1000 / 30 : 100;
+}
+
+module.exports = { OFFSET, clampToArea, targetFor, step, pollDelay };

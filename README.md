@@ -3,7 +3,9 @@
 A small desktop buddy for macOS and Windows. Comet, a masked flyer, follows your
 cursor. Clicks pass straight through it, and it never takes keyboard focus.
 
-Early version: one hero, 2D drawing, follow only. More is planned.
+Early version: one hero (Comet, drawn in 3D with Three.js), follow only. More is
+planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
+`src/renderer/heroes/`.
 
 ## Run from source
 

@@ -1,0 +1,17 @@
+// The one animation system. A hero returns a rig of named joints; every hero
+// with those joints animates the same way.
+
+/**
+ * rig: { root, body, head, eyes[], armL, armR, legL, legR, update?(pose) }
+ */
+export function applyPose(rig, p) {
+  rig.body.position.y = p.bob;
+  rig.body.rotation.set(0, p.yaw, p.lean);
+  rig.head.rotation.z = p.headTilt;
+  rig.armL.rotation.z = -p.armSwing;
+  rig.armR.rotation.z = p.armSwing;
+  rig.legL.rotation.x = p.legSwing;
+  rig.legR.rotation.x = p.legSwing * 0.6;
+  for (const eye of rig.eyes) eye.scale.y = p.eyeOpen;
+  rig.update?.(p);
+}

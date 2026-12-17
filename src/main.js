@@ -1,16 +1,17 @@
 'use strict';
 const path = require('node:path');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron');
-const { targetFor, step } = require('./follow');
+const { targetFor, step, pollDelay } = require('./follow');
 
 const SIZE = { width: 160, height: 180 };
-const TICK_MS = 1000 / 30;
 
 let win = null;
 let tray = null;
 let timer = null;
 let pos = null;
 let last = 0;
+let lastActive = 0;
+let lastCursor = { x: 0, y: 0 };
 let lastMotion = '';
 
 function createWindow() {
@@ -74,6 +75,8 @@ function tick() {
   const dx = next.x - pos.x;
   const moving = Math.hypot(dx, next.y - pos.y) > 0.3;
   pos = next;
+  if (moving || cursor.x !== lastCursor.x || cursor.y !== lastCursor.y) lastActive = now;
+  lastCursor = cursor;
 
   // setBounds, not setPosition: keeps the size fixed when crossing displays
   // with different scale factors on Windows.
@@ -87,16 +90,17 @@ function tick() {
     lastMotion = key;
     win.webContents.send('buddy:motion', motion);
   }
+  timer = setTimeout(tick, pollDelay(now - lastActive));
 }
 
 function startFollowing() {
   if (timer) return;
-  last = Date.now();
-  timer = setInterval(tick, TICK_MS);
+  last = lastActive = Date.now();
+  timer = setTimeout(tick, 0);
 }
 
 function stopFollowing() {
-  clearInterval(timer);
+  clearTimeout(timer);
   timer = null;
 }
 

@@ -18,7 +18,9 @@
     "files": [
       "src/**",
       "assets/**",
-      "package.json"
+      "package.json",
+      "!node_modules/three/{examples,src}/**",
+      "!node_modules/three/build/{three.cjs,three.tsl*,three.webgpu*}"
     ],
     "mac": {
       "category": "public.app-category.entertainment",
@@ -51,5 +53,8 @@
   "devDependencies": {
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }
