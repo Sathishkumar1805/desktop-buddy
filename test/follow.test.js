@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OFFSET, clampToArea, homePosition, landingPosition, targetFor, step } = require('../src/follow');
+const { OFFSET, bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('../src/follow');
 
 const size = { width: 160, height: 180 };
 const primary = { x: 0, y: 25, width: 1512, height: 920 };
@@ -50,4 +50,12 @@ test('parks at the bottom right, above the Dock or taskbar', () => {
 test('lands straight down on the Dock or taskbar', () => {
   assert.deepEqual(landingPosition({ x: 300, y: 100 }, size, primary), { x: 300, y: 765 });
   assert.equal(landingPosition({ x: -500, y: 10 }, size, left).y, 860);
+});
+
+test('puts the bubble above the buddy, or below it at the top of the screen', () => {
+  const bubble = { width: 220, height: 100 };
+  const window_ = { x: 600, y: 500, ...size };
+  assert.deepEqual(bubblePosition(window_, bubble, primary), { x: 570, y: 400, below: false });
+  assert.equal(bubblePosition({ ...window_, y: 30 }, bubble, primary).below, true);
+  assert.equal(bubblePosition({ ...window_, x: 1352 }, bubble, primary).x, 1512 - 220);
 });

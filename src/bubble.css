@@ -1,0 +1,15 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+body { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+body.below { justify-content: flex-start; }
+#bubble {
+  position: relative; box-sizing: border-box; max-width: 100%; margin: 10px 4px;
+  padding: 10px 14px; border: 2px solid #5b3fa0; border-radius: 16px;
+  background: #fff; color: #241338; text-align: center;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+#bubble::after {
+  content: ''; position: absolute; left: calc(50% - 7px); bottom: -8px; width: 12px; height: 12px;
+  background: #fff; border: solid #5b3fa0; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+body.below #bubble::after { bottom: auto; top: -8px; border-width: 2px 0 0 2px; }
+p { margin: 0; }

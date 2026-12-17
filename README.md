@@ -21,6 +21,12 @@ itself catches clicks; the space around it passes them to the app underneath. In
 In **Follow cursor** mode it flies ahead of the mouse, so switch to Stay put to
 grab it.
 
+**Reminders:** your buddy waves and shows a speech bubble, taking turns between
+stretching and drinking water. Set the interval (or turn them off) under
+**Reminders** in the tray menu; the default is every 30 minutes. Five minutes
+without keyboard or mouse input counts as a break and restarts the count. The
+choice is not yet saved after quitting.
+
 What your buddy does:
 
 - **Idle:** stands, breathes, blinks and now and then plays its habit.

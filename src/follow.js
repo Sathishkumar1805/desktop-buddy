@@ -26,6 +26,16 @@ function landingPosition(pos, size, area) {
   return clampToArea({ x: pos.x, y: area.y + area.height }, size, area);
 }
 
+/** A speech bubble sits centred above the buddy, or below it at the top of the screen. */
+function bubblePosition(buddy, size, area) {
+  const below = buddy.y - size.height < area.y;
+  const pos = {
+    x: Math.round(buddy.x + (buddy.width - size.width) / 2),
+    y: below ? buddy.y + buddy.height : buddy.y - size.height,
+  };
+  return { ...clampToArea(pos, size, area), below };
+}
+
 /** Where the buddy wants to be: beside the cursor, on the other side if there is no room. */
 function targetFor(cursor, size, area) {
   let x = cursor.x + OFFSET.x;
@@ -42,4 +52,4 @@ function step(pos, target, dtMs) {
   return { x, y };
 }
 
-module.exports = { OFFSET, clampToArea, homePosition, landingPosition, targetFor, step };
+module.exports = { OFFSET, bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step };
