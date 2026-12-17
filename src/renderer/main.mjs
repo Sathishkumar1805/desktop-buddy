@@ -101,13 +101,13 @@ function update() {
   if (visible && !document.hidden) frame();
 }
 
-window.deskPals.onMotion((next) => {
+window.desktopBuddy.onMotion((next) => {
   const wake = next.moving && !motion.moving;
   motion = next;
   if (wake) update();
 });
-window.deskPals.onHero((id) => { show(id); update(); });
-window.deskPals.onVisible((next) => {
+window.desktopBuddy.onHero((id) => { show(id); update(); });
+window.desktopBuddy.onVisible((next) => {
   visible = next;
   if (next) waveAt = performance.now();
   update();
@@ -115,4 +115,4 @@ window.deskPals.onVisible((next) => {
 document.addEventListener('visibilitychange', update);
 resize();
 update();
-window.deskPals.ready();
+window.desktopBuddy.ready();

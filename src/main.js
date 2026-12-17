@@ -151,7 +151,7 @@ function setVisible(visible) {
 function buildTrayMenu() {
   const visible = Boolean(win && win.isVisible());
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Desk Pals', enabled: false },
+    { label: 'Desktop Buddy', enabled: false },
     { type: 'separator' },
     ...HEROES.map((h) => ({
       label: h.name, type: 'radio', checked: h === hero, click: () => setHero(h),
@@ -162,7 +162,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: visible ? `Hide ${hero.name}` : `Show ${hero.name}`, click: () => setVisible(!visible) },
     { type: 'separator' },
-    { label: 'Quit Desk Pals', click: () => app.quit() },
+    { label: 'Quit Desktop Buddy', click: () => app.quit() },
   ]));
 }
 
@@ -172,7 +172,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', file));
   if (mac) icon.setTemplateImage(true);
   tray = new Tray(icon);
-  tray.setToolTip('Desk Pals');
+  tray.setToolTip('Desktop Buddy');
   buildTrayMenu();
 }
 

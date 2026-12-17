@@ -1,4 +1,4 @@
-# Desk Pals
+# Desktop Buddy
 
 A small desktop buddy for macOS and Windows. Your hero sits just above your Dock
 or taskbar. Pick one from the tray menu:
@@ -40,6 +40,6 @@ Pushing a `v*` tag builds both on GitHub Actions and attaches them to a release.
 
 The app is not signed with a paid developer certificate.
 
-- **macOS:** open the `.dmg`, drag Desk Pals to Applications and try to open it.
+- **macOS:** open the `.dmg`, drag Desktop Buddy to Applications and try to open it.
   Then go to System Settings > Privacy & Security and click **Open Anyway**.
 - **Windows:** in the SmartScreen dialog, click **More info**, then **Run anyway**.

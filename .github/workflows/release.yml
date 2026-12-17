@@ -27,7 +27,7 @@ jobs:
       - run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v4
         with:
-          name: desk-pals-${{ runner.os }}
+          name: desktop-buddy-${{ runner.os }}
           path: |
             dist/*.dmg
             dist/*.exe
