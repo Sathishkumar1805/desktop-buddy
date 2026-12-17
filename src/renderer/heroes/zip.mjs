@@ -12,7 +12,6 @@ const ORANGE = '#ff9f2e';
 /** Big eyes that sit up on top of the head. */
 function geckoEye(side) {
   return group([side * 0.34, 0.34, 0.36],
-    ball(LIME, 0.24),
     ball('#ffffff', 0.18, { at: [0, 0.01, 0.11], scale: [1, 1, 0.7] }),
     ball(INK, 0.09, { at: [0, 0.01, 0.23], scale: [0.75, 1.15, 0.5] }),
     ball('#ffffff', 0.03, { at: [0.03, 0.06, 0.28] }));
@@ -37,6 +36,8 @@ export function createZip() {
     // goggles pushed back over the eyes' strap
     mesh(new THREE.TorusGeometry(0.6, 0.04, 8, 48), LEATHER, {
       at: [0, 0.22, -0.04], rotate: [Math.PI / 2 - 0.25, 0, 0], scale: [1.08, 0.92, 1] }),
+    // the bulbs stay put when the eyes blink
+    ...[-1, 1].map((s) => ball(LIME, 0.24, { at: [s * 0.34, 0.34, 0.36] })),
     ...eyes,
     ...[-1, 1].map((s) => mesh(new THREE.TorusGeometry(0.19, 0.035, 10, 32), ORANGE, {
       at: [s * 0.34, 0.37, 0.56], rotate: [-0.12, 0, 0] })));
