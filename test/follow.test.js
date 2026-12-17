@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { OFFSET, clampToArea, targetFor, step, pollDelay } = require('../src/follow');
+const { OFFSET, clampToArea, homePosition, targetFor, step, pollDelay } = require('../src/follow');
 
 const size = { width: 160, height: 180 };
 const primary = { x: 0, y: 25, width: 1512, height: 920 };
@@ -44,4 +44,9 @@ test('step does not move when no time has passed', () => {
 
 test('polls the cursor less often once everything is still', () => {
   assert.ok(pollDelay(0) < pollDelay(2000));
+});
+
+test('parks at the bottom right, above the Dock or taskbar', () => {
+  assert.deepEqual(homePosition(size, primary),
+    { x: 1512 - size.width - OFFSET.x, y: 25 + 920 - size.height });
 });

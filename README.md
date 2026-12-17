@@ -1,9 +1,11 @@
 # Desk Pals
 
-A small desktop buddy for macOS and Windows. Comet, a masked flyer, follows your
-cursor. Clicks pass straight through it, and it never takes keyboard focus.
+A small desktop buddy for macOS and Windows. Comet, a masked flyer, sits just
+above your Dock or taskbar. Choose **Follow cursor** in the tray menu to have it
+tag along instead. Clicks pass straight through it, and it never takes keyboard
+focus.
 
-Early version: one hero (Comet, drawn in 3D with Three.js), follow only. More is
+Early version: one hero (Comet, drawn in 3D with Three.js). More is
 planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
 `src/renderer/heroes/`.
 

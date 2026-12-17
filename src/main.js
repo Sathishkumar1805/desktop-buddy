@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron');
-const { targetFor, step, pollDelay } = require('./follow');
+const { homePosition, targetFor, step, pollDelay } = require('./follow');
 
 const SIZE = { width: 160, height: 180 };
 
@@ -13,10 +13,10 @@ let last = 0;
 let lastActive = 0;
 let lastCursor = { x: 0, y: 0 };
 let lastMotion = '';
+let follow = false; // off by default: the buddy stays put
 
 function createWindow() {
-  const area = screen.getPrimaryDisplay().workArea;
-  pos = { x: area.x + area.width - SIZE.width, y: area.y + area.height - SIZE.height };
+  pos = homePosition(SIZE, screen.getPrimaryDisplay().workArea);
 
   win = new BrowserWindow({
     ...SIZE,
@@ -54,13 +54,48 @@ function createWindow() {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.once('ready-to-show', () => {
     win.showInactive();
-    startFollowing();
+    applyMode();
   });
   win.on('closed', () => {
     stopFollowing();
     win = null;
   });
   win.loadFile(path.join(__dirname, 'index.html'));
+}
+
+function moveTo(next) {
+  pos = next;
+  // setBounds, not setPosition: keeps the size fixed when crossing displays
+  // with different scale factors on Windows.
+  const bounds = { x: Math.round(pos.x), y: Math.round(pos.y), ...SIZE };
+  const current = win.getBounds();
+  if (Object.keys(bounds).some((key) => bounds[key] !== current[key])) win.setBounds(bounds);
+}
+
+function sendMotion(motion) {
+  const key = `${motion.moving}:${motion.facing}`;
+  if (key === lastMotion) return;
+  lastMotion = key;
+  win.webContents.send('buddy:motion', motion);
+}
+
+/** Follow the cursor, or park. Parked means no cursor polling at all. */
+function applyMode() {
+  if (!win || !win.isVisible()) return;
+  stopFollowing();
+  lastMotion = '';
+  if (follow) {
+    startFollowing();
+    return;
+  }
+  moveTo(homePosition(SIZE, screen.getPrimaryDisplay().workArea));
+  sendMotion({ moving: false, facing: -1 }); // look in toward the screen
+}
+
+function setFollow(next) {
+  follow = next;
+  applyMode();
+  buildTrayMenu();
 }
 
 function tick() {
@@ -74,22 +109,10 @@ function tick() {
   const next = step(pos, target, dt);
   const dx = next.x - pos.x;
   const moving = Math.hypot(dx, next.y - pos.y) > 0.3;
-  pos = next;
   if (moving || cursor.x !== lastCursor.x || cursor.y !== lastCursor.y) lastActive = now;
   lastCursor = cursor;
-
-  // setBounds, not setPosition: keeps the size fixed when crossing displays
-  // with different scale factors on Windows.
-  const bounds = { x: Math.round(pos.x), y: Math.round(pos.y), ...SIZE };
-  const current = win.getBounds();
-  if (Object.keys(bounds).some((key) => bounds[key] !== current[key])) win.setBounds(bounds);
-
-  const motion = { moving, facing: cursor.x < pos.x + SIZE.width / 2 ? -1 : 1 };
-  const key = `${motion.moving}:${motion.facing}`;
-  if (key !== lastMotion) {
-    lastMotion = key;
-    win.webContents.send('buddy:motion', motion);
-  }
+  moveTo(next);
+  sendMotion({ moving, facing: cursor.x < pos.x + SIZE.width / 2 ? -1 : 1 });
   timer = setTimeout(tick, pollDelay(now - lastActive));
 }
 
@@ -108,12 +131,11 @@ function setVisible(visible) {
   if (!win) return;
   if (visible) {
     win.showInactive();
-    startFollowing();
+    applyMode();
   } else {
     stopFollowing();
     win.hide();
   }
-  lastMotion = '';
   win.webContents.send('buddy:visible', visible);
   buildTrayMenu();
 }
@@ -122,6 +144,9 @@ function buildTrayMenu() {
   const visible = Boolean(win && win.isVisible());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Desk Pals', enabled: false },
+    { type: 'separator' },
+    { label: 'Stay put', type: 'radio', checked: !follow, click: () => setFollow(false) },
+    { label: 'Follow cursor', type: 'radio', checked: follow, click: () => setFollow(true) },
     { type: 'separator' },
     { label: visible ? 'Hide Comet' : 'Show Comet', click: () => setVisible(!visible) },
     { type: 'separator' },
@@ -144,11 +169,14 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.whenReady().then(() => {
     if (process.platform === 'darwin') app.dock.hide();
-    ipcMain.on('buddy:ready', () => { lastMotion = ''; });
+    ipcMain.on('buddy:ready', applyMode);
     createWindow();
     createTray();
     win.once('show', buildTrayMenu);
-    screen.on('display-removed', () => { lastMotion = ''; });
+    // Re-park (or resume) when monitors, scaling or the Dock change.
+    for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
+      screen.on(event, applyMode);
+    }
   });
   app.on('window-all-closed', () => app.quit());
 }

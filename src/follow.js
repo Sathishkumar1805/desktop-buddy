@@ -16,6 +16,11 @@ function clampToArea(pos, size, area) {
   };
 }
 
+/** Parking spot for "Stay put": bottom right, just above the Dock or taskbar. */
+function homePosition(size, area) {
+  return clampToArea({ x: area.x + area.width - size.width - OFFSET.x, y: area.y + area.height }, size, area);
+}
+
 /** Where the buddy wants to be: beside the cursor, on the other side if there is no room. */
 function targetFor(cursor, size, area) {
   let x = cursor.x + OFFSET.x;
@@ -37,4 +42,4 @@ function pollDelay(idleMs) {
   return idleMs < 500 ? 1000 / 30 : 100;
 }
 
-module.exports = { OFFSET, clampToArea, targetFor, step, pollDelay };
+module.exports = { OFFSET, clampToArea, homePosition, targetFor, step, pollDelay };
