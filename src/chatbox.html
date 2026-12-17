@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Chat</title>
+  <link rel="stylesheet" href="chatbox.css">
+</head>
+<body>
+  <form id="box" autocomplete="off">
+    <div class="row">
+      <input id="message" maxlength="500" aria-label="Message">
+      <button type="submit">Send</button>
+    </div>
+    <label class="model">Model
+      <input id="model" list="models" maxlength="100" spellcheck="false">
+      <datalist id="models"></datalist>
+    </label>
+    <p>Enter to send &middot; Esc to close &middot; runs on this computer</p>
+  </form>
+  <script src="chatbox.js"></script>
+</body>
+</html>

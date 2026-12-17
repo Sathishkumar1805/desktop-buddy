@@ -11,7 +11,8 @@ const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-')), '
 test('saved choices come back', () => {
   const f = file();
   const chosen = { ...DEFAULTS, hero: 'zip', follow: true, size: 'large', speed: 'slow',
-    paused: true, remindersOn: false, reminderMinutes: 60, anchor: { x: -300, y: 40 } };
+    paused: true, remindersOn: false, reminderMinutes: 60, anchor: { x: -300, y: 40 },
+    chatOn: true, chatModel: 'qwen3:14b' };
   save(f, chosen);
   assert.deepEqual(load(f), chosen);
 });
@@ -23,8 +24,13 @@ test('a missing or damaged file gives the defaults', () => {
   assert.deepEqual(load(f), DEFAULTS);
 });
 
+test('chat is off and uses the default model unless you choose otherwise', () => {
+  assert.equal(DEFAULTS.chatOn, false);
+  assert.equal(DEFAULTS.chatModel, 'gemma4:12b');
+});
+
 test('invalid values are replaced one by one', () => {
   const s = sanitize({ hero: 'nobody', size: 'toString', speed: 3, reminderMinutes: 1,
-    follow: 'yes', anchor: { x: 'a', y: 2 }, paused: true, extra: 1 });
+    follow: 'yes', anchor: { x: 'a', y: 2 }, paused: true, extra: 1, chatModel: 'a b', chatOn: 'sure' });
   assert.deepEqual(s, { ...DEFAULTS, paused: true });
 });

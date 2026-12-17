@@ -4,12 +4,15 @@ const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, powerMonit
 const HEROES = require('./heroes');
 const reminders = require('./reminders');
 const settings = require('./settings');
+const chat = require('./chat');
+const ollama = require('./ollama');
 const { bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
-const { startDrag, dragTo } = require('./drag');
+const { startDrag, dragTo, isDoubleClick } = require('./drag');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
 
 const BASE_SIZE = { width: 160, height: 180 };
-const BUBBLE_SIZE = { width: 220, height: 100 };
+const BUBBLE_SIZE = { width: 220, height: 140 };
+const CHAT_SIZE = { width: 300, height: 140 };
 const BUBBLE_MS = 12000;
 
 let prefs = { ...settings.DEFAULTS };
@@ -32,6 +35,11 @@ let bubble = null; // speech bubble window, created when first needed
 let bubbleText = '';
 let bubbleTimer = null;
 let schedule = null;
+let chatWin = null; // the typing box
+let chatAbort = null; // cancels the reply in progress
+let history = []; // this conversation, in memory only
+let lastClickAt = 0;
+let setupShown = false;
 
 const heroName = () => HEROES.find((h) => h.id === prefs.hero).name;
 const sizeFor = (name) => ({
@@ -95,11 +103,12 @@ function placeBubble() {
   bubble.webContents.send('bubble:show', { text: bubbleText, below: spot.below });
 }
 
-function say(text) {
+/** Show text in the bubble. `ms` is how long it stays; null keeps it up until changed. */
+function say(text, ms = BUBBLE_MS) {
   if (!win || !win.isVisible()) return;
   bubbleText = text;
   clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(hush, BUBBLE_MS);
+  if (ms) bubbleTimer = setTimeout(hush, ms);
   const reveal = () => {
     if (!bubble || !bubbleText) return;
     placeBubble();
@@ -141,6 +150,133 @@ function checkReminders() {
 function restartReminders() {
   const minutes = prefs.remindersOn ? prefs.reminderMinutes : 0;
   schedule = reminders.setMinutes(schedule, Date.now(), minutes);
+}
+
+/** ---- Local chat (optional) ---- */
+
+function cancelChat() {
+  if (chatAbort) chatAbort.abort();
+  chatAbort = null;
+}
+
+function closeChatBox() {
+  if (!chatWin || !chatWin.isVisible()) return;
+  chatWin.hide();
+  if (process.platform === 'darwin') {
+    // Hand keyboard focus back to the previous app, then bring our (non-activating)
+    // buddy windows back without taking focus again.
+    app.hide();
+    app.show();
+  }
+}
+
+/** Explain what is missing, in plain steps. One box at a time. */
+async function showSetup(kind, installed) {
+  if (setupShown) return;
+  setupShown = true;
+  const { title, steps } = chat.setupSteps(kind, { model: prefs.chatModel, installed });
+  await dialog.showMessageBox({
+    type: 'info',
+    title: 'Desktop Buddy chat',
+    message: title,
+    detail: steps.map((step, i) => `${i + 1}. ${step}`).join('\n'),
+    buttons: ['OK'],
+  });
+  setupShown = false;
+}
+
+async function chatBoxInfo() {
+  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  if (!status.ok) {
+    showSetup(status.kind, status.installed);
+    return null;
+  }
+  return { hero: heroName(), model: prefs.chatModel, installed: status.installed };
+}
+
+/** Double-click: open the typing box above the buddy, if chat is ready. */
+async function openChat() {
+  if (!prefs.chatOn || !win || !win.isVisible()) return;
+  const info = await chatBoxInfo();
+  if (!info) return;
+  if (!chatWin) {
+    chatWin = new BrowserWindow({
+      ...CHAT_SIZE,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    chatWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    chatWin.webContents.on('will-navigate', (event) => event.preventDefault());
+    chatWin.on('blur', closeChatBox); // clicking elsewhere closes it
+    chatWin.on('closed', () => { chatWin = null; });
+    await chatWin.loadFile(path.join(__dirname, 'chatbox.html'));
+  }
+  const buddy = win.getBounds();
+  const center = { x: Math.round(buddy.x + buddy.width / 2), y: Math.round(buddy.y + buddy.height / 2) };
+  const spot = bubblePosition(buddy, CHAT_SIZE, screen.getDisplayNearestPoint(center).workArea);
+  chatWin.setBounds({ x: spot.x, y: spot.y, ...CHAT_SIZE });
+  hush();
+  chatWin.webContents.send('chat:open', info);
+  chatWin.show();
+  chatWin.focus();
+}
+
+/** Send a message and stream the reply into the bubble. */
+async function askBuddy(text) {
+  cancelChat();
+  const run = new AbortController();
+  chatAbort = run;
+  say('…', null); // shown while a big model loads
+  try {
+    const reply = await ollama.chat({
+      model: prefs.chatModel,
+      messages: chat.buildMessages(heroName(), history, text),
+      signal: run.signal,
+      onText: (so_far) => say(chat.fitReply(so_far), null),
+    });
+    history = chat.remember(history, text, reply);
+    const shown = chat.fitReply(reply) || '…';
+    say(shown, chat.replyHoldMs(shown));
+  } catch (error) {
+    if (run.signal.aborted) return;
+    hush();
+    if (error.kind === 'not-running' || error.kind === 'missing-model') {
+      const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel).catch(() => ({ installed: [] }));
+      showSetup(error.kind, status.installed);
+    } else {
+      say("Hmm, I couldn't think of an answer. Try again?", 8000);
+    }
+  } finally {
+    if (chatAbort === run) chatAbort = null;
+  }
+}
+
+/** Turn chat on or off. Turning it on checks that Ollama and the model are there. */
+async function setChat(on) {
+  choose({ chatOn: on });
+  if (!on) {
+    cancelChat();
+    closeChatBox();
+    history = [];
+    return;
+  }
+  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  if (!status.ok) showSetup(status.kind, status.installed);
 }
 
 function setReminders(change) {
@@ -200,15 +336,20 @@ function probe(cursor) {
 
 function press() {
   if (!catching || drag) return;
-  hush(); // a click also dismisses a reminder
+  cancelChat();
+  hush(); // a click also dismisses a reminder or reply
   drag = startDrag(screen.getCursorScreenPoint(), pos);
   poke();
 }
 
 function release() {
   if (!drag) return;
-  if (!drag.moved) state = requestWave(state, Date.now()); // a single click waves
-  else if (!prefs.follow) choose({ anchor: { x: Math.round(pos.x), y: Math.round(pos.y) } });
+  if (!drag.moved) {
+    const now = Date.now();
+    state = requestWave(state, now); // a single click waves
+    if (isDoubleClick(lastClickAt, now)) openChat();
+    lastClickAt = now;
+  } else if (!prefs.follow) choose({ anchor: { x: Math.round(pos.x), y: Math.round(pos.y) } });
   drag = null;
   poke();
 }
@@ -423,6 +564,27 @@ function buildTrayMenu() {
       click: (item) => setLoginItem(item.checked),
     },
     { type: 'separator' },
+    {
+      label: 'Chat (local, uses Ollama)',
+      submenu: [
+        { label: 'Chat on', type: 'checkbox', checked: prefs.chatOn, click: () => setChat(!prefs.chatOn) },
+        { label: `Model: ${prefs.chatModel}`, enabled: false },
+        { label: 'Double-click your buddy to chat', enabled: false },
+        { type: 'separator' },
+        { label: 'Setup help…', click: async () => {
+          const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+          if (!status.ok) {
+            showSetup(status.kind, status.installed);
+            return;
+          }
+          dialog.showMessageBox({
+            type: 'info', title: 'Desktop Buddy chat', buttons: ['OK'],
+            message: 'Chat is ready', detail: `Ollama is running and "${prefs.chatModel}" is installed.`,
+          });
+        } },
+      ],
+    },
+    { type: 'separator' },
     { label: visible ? `Hide ${heroName()}` : `Show ${heroName()}`, click: () => setVisible(!visible) },
     { type: 'separator' },
     { label: 'Quit Desktop Buddy', click: () => app.quit() },
@@ -460,6 +622,20 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('buddy:hit', own((hit) => { if (!drag) setCatching(hit === true); }));
     ipcMain.on('buddy:press', own(press));
     ipcMain.on('buddy:release', own(release));
+    const chatOnly = (fn) => (event, ...args) => { if (chatWin && event.sender === chatWin.webContents) fn(...args); };
+    ipcMain.on('chat:close', chatOnly(closeChatBox));
+    ipcMain.on('chat:send', chatOnly((text) => {
+      if (typeof text !== 'string' || !text.trim()) return;
+      closeChatBox();
+      askBuddy(text.trim().slice(0, chat.MAX_INPUT));
+    }));
+    ipcMain.on('chat:model', chatOnly((name) => {
+      const { chatModel } = settings.sanitize({ chatModel: name });
+      if (chatModel !== prefs.chatModel) {
+        history = []; // a different model, a fresh conversation
+        choose({ chatModel });
+      }
+    }));
     prefsFile = path.join(app.getPath('userData'), 'settings.json');
     prefs = settings.load(prefsFile);
     schedule = reminders.createSchedule(Date.now());
@@ -474,4 +650,5 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', cancelChat);
 }

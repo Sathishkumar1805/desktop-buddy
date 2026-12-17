@@ -19,4 +19,11 @@ function dragTo(drag, cursor, pos, size, area) {
   return { drag: { ...drag, moved }, pos: next };
 }
 
-module.exports = { DRAG_THRESHOLD, startDrag, dragTo };
+const DOUBLE_CLICK_MS = 400;
+
+/** Two clicks close together. `lastAt` is when the previous click happened, or 0. */
+function isDoubleClick(lastAt, now) {
+  return lastAt > 0 && now - lastAt <= DOUBLE_CLICK_MS;
+}
+
+module.exports = { DRAG_THRESHOLD, startDrag, dragTo, isDoubleClick };

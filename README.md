@@ -48,6 +48,37 @@ tag along instead. It never takes keyboard focus.
 Early version, drawn in 3D with Three.js. More is planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
 `src/renderer/heroes/`.
 
+## Chat (optional, off by default)
+
+Desktop Buddy works fully without this. If you turn it on, you can talk to your
+hero: double-click it, type, press Enter, and a short reply streams into the
+speech bubble. Everything stays on your computer. The app talks only to
+[Ollama](https://ollama.com) at `http://localhost:11434`, and conversations are
+kept in memory only (never saved to disk).
+
+**Setup**
+
+1. Install Ollama (free) from ollama.com.
+2. Open the Ollama app, or run `ollama serve` in a terminal.
+3. Download a model once. The default is `gemma4:12b`, a large download
+   (several GB): `ollama pull gemma4:12b`
+4. In the tray menu choose **Chat (local, uses Ollama)**, then **Chat on**.
+5. Double-click your hero.
+
+Using a different model: open the chat box and type its name into the **Model**
+box (installed models are suggested), or edit `chatModel` in `settings.json`.
+Any chat model Ollama can run will work. A smaller one replies faster.
+
+If something is missing, turning chat on (or double-clicking) shows a box with
+the exact steps. **Setup help...** in the chat menu shows them any time. While
+the app is open, `Esc` or clicking elsewhere closes the chat box. Clicking your
+hero stops a reply in progress. While you type, the chat box takes keyboard focus
+on purpose; it hands it back when you send.
+
+Settings are saved in `settings.json` in the app's data folder
+(`~/Library/Application Support/Desktop Buddy` on macOS, `%APPDATA%\Desktop Buddy`
+on Windows).
+
 ## Run from source
 
 Needs Node.js 22.12 or newer.

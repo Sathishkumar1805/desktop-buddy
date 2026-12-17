@@ -11,5 +11,9 @@ contextBridge.exposeInMainWorld('desktopBuddy', {
   release: () => ipcRenderer.send('buddy:release'),
   onBubble: (fn) => ipcRenderer.on('bubble:show', (_event, message) => fn(message)),
   onPaused: (fn) => ipcRenderer.on('buddy:paused', (_event, paused) => fn(paused)),
+  onChatOpen: (fn) => ipcRenderer.on('chat:open', (_event, info) => fn(info)),
+  sendChat: (text) => ipcRenderer.send('chat:send', text),
+  setChatModel: (name) => ipcRenderer.send('chat:model', name),
+  closeChat: () => ipcRenderer.send('chat:close'),
   ready: () => ipcRenderer.send('buddy:ready'),
 });

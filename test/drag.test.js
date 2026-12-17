@@ -31,3 +31,10 @@ test('cannot be dragged off the screen, including a monitor to the left', () => 
   const left = { x: -1920, y: 0, width: 1920, height: 1040 };
   assert.deepEqual(dragTo(drag, { x: -5000, y: -50 }, pos, size, left).pos, { x: -1920, y: 0 });
 });
+
+test('two quick clicks make a double-click, slow or lone ones do not', () => {
+  const { isDoubleClick } = require('../src/drag');
+  assert.equal(isDoubleClick(1000, 1300), true);
+  assert.equal(isDoubleClick(1000, 1500), false);
+  assert.equal(isDoubleClick(0, 100), false);
+});

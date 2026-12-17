@@ -12,4 +12,4 @@ body.below { justify-content: flex-start; }
   background: #fff; border: solid #5b3fa0; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 body.below #bubble::after { bottom: auto; top: -8px; border-width: 2px 0 0 2px; }
-p { margin: 0; }
+p { margin: 0; overflow-wrap: anywhere; }

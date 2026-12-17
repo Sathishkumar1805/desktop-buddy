@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const HEROES = require('./heroes');
 const { INTERVALS_MIN, DEFAULT_MIN } = require('./reminders');
+const { DEFAULT_MODEL, MODEL_PATTERN } = require('./chat');
 
 const SIZES = { small: 0.75, medium: 1, large: 1.35 };
 const SPEEDS = { slow: 0.5, normal: 1, fast: 2 };
@@ -16,6 +17,8 @@ const DEFAULTS = Object.freeze({
   paused: false,
   size: 'medium',
   speed: 'normal',
+  chatOn: false, // optional, and off until you turn it on
+  chatModel: DEFAULT_MODEL,
 });
 
 /** Keep what is valid in `raw`; use the default for everything else. */
@@ -35,6 +38,8 @@ function sanitize(raw) {
     paused: pick('paused', flag),
     size: pick('size', has(SIZES)),
     speed: pick('speed', has(SPEEDS)),
+    chatOn: pick('chatOn', flag),
+    chatModel: pick('chatModel', (v) => typeof v === 'string' && MODEL_PATTERN.test(v)),
   };
 }
 
