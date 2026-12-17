@@ -2,7 +2,8 @@
 const path = require('node:path');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron');
 const HEROES = require('./heroes');
-const { homePosition, landingPosition, targetFor, step } = require('./follow');
+const { clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
+const { startDrag, dragTo } = require('./drag');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
 
 const SIZE = { width: 160, height: 180 };
@@ -17,6 +18,9 @@ let state = initialState(0);
 let facing = -1; // look in toward the screen
 let lastCursor = { x: 0, y: 0 };
 let lastSent = '';
+let drag = null; // set while the buddy is being held
+let catching = false; // true while the cursor is over the character
+let anchor = null; // where the buddy was dropped, for "Stay put"
 let follow = false; // off by default: the buddy stays put
 let hero = HEROES[0];
 
@@ -39,6 +43,7 @@ function createWindow() {
     fullscreenable: false,
     skipTaskbar: true,
     focusable: false,
+    acceptFirstMouse: true, // the first click reaches the buddy
     alwaysOnTop: true,
     // An NSPanel can float over full-screen apps without activating this app.
     ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
@@ -77,6 +82,37 @@ function moveTo(next) {
   if (Object.keys(bounds).some((key) => bounds[key] !== current[key])) win.setBounds(bounds);
 }
 
+/** Clicks pass through everywhere except on the character. */
+function setCatching(next) {
+  if (next === catching) return;
+  catching = next;
+  win.setIgnoreMouseEvents(!catching);
+}
+
+/** Ask the renderer whether the cursor is on the character. Returns whether it is near. */
+function probe(cursor) {
+  const b = win.getBounds();
+  const point = { x: cursor.x - b.x, y: cursor.y - b.y };
+  const near = point.x >= 0 && point.y >= 0 && point.x < b.width && point.y < b.height;
+  if (near) win.webContents.send('buddy:probe', point);
+  else setCatching(false);
+  return near;
+}
+
+function press() {
+  if (!catching || drag) return;
+  drag = startDrag(screen.getCursorScreenPoint(), pos);
+  poke();
+}
+
+function release() {
+  if (!drag) return;
+  if (!drag.moved) state = requestWave(state, Date.now()); // a single click waves
+  else if (!follow) anchor = { ...pos };
+  drag = null;
+  poke();
+}
+
 function send(moving) {
   const message = { state: state.name, waveAt: state.waveAt, moving, facing };
   const key = Object.values(message).join();
@@ -90,6 +126,8 @@ function wake() {
   if (!win || !win.isVisible()) return;
   stopLoop();
   lastSent = '';
+  drag = null;
+  setCatching(false);
   lastCursor = screen.getCursorScreenPoint();
   last = lastActive = Date.now();
   state = requestWave(state, last);
@@ -121,7 +159,12 @@ function setFollow(next) {
 
 /** The spot the buddy stands on when it is not flying. */
 function restingSpot() {
-  if (!follow) return homePosition(SIZE, screen.getPrimaryDisplay().workArea);
+  if (!follow) {
+    if (!anchor) return homePosition(SIZE, screen.getPrimaryDisplay().workArea);
+    // Keep the drop spot on screen if monitors or the Dock change.
+    const spot = { x: Math.round(anchor.x), y: Math.round(anchor.y) };
+    return clampToArea(anchor, SIZE, screen.getDisplayNearestPoint(spot).workArea);
+  }
   const center = { x: Math.round(pos.x + SIZE.width / 2), y: Math.round(pos.y + SIZE.height / 2) };
   return landingPosition(pos, SIZE, screen.getDisplayNearestPoint(center).workArea);
 }
@@ -137,10 +180,17 @@ function tick() {
 
   const rest = restingSpot();
   const grounded = Math.hypot(rest.x - pos.x, rest.y - pos.y) < 0.5;
-  state = nextState(state, { now, follow, stillMs: now - lastActive, grounded });
+  state = nextState(state, {
+    now, follow, stillMs: now - lastActive, grounded, dragging: Boolean(drag),
+  });
 
   let target = null;
-  if (state.name === 'follow') {
+  if (drag) {
+    const area = screen.getDisplayNearestPoint(cursor).workArea;
+    const held = dragTo(drag, cursor, pos, SIZE, area);
+    drag = held.drag;
+    moveTo(held.pos);
+  } else if (state.name === 'follow') {
     target = targetFor(cursor, SIZE, screen.getDisplayNearestPoint(cursor).workArea);
     facing = cursor.x < pos.x + SIZE.width / 2 ? -1 : 1;
   } else if (state.name === 'land') {
@@ -154,7 +204,8 @@ function tick() {
   }
 
   send(moving);
-  timer = setTimeout(tick, pollDelay(state.name, follow));
+  const near = !drag && probe(cursor);
+  timer = setTimeout(tick, pollDelay(state.name, follow, near));
 }
 
 function stopLoop() {
@@ -169,6 +220,8 @@ function setVisible(visible) {
     wake();
   } else {
     stopLoop();
+    drag = null;
+    setCatching(false);
     win.hide();
   }
   win.webContents.send('buddy:visible', visible);
@@ -212,6 +265,11 @@ if (!app.requestSingleInstanceLock()) {
       win.webContents.send('buddy:hero', hero.id);
       wake();
     });
+    // Only our own page may report hits and presses.
+    const own = (fn) => (event, ...args) => { if (win && event.sender === win.webContents) fn(...args); };
+    ipcMain.on('buddy:hit', own((hit) => { if (!drag) setCatching(hit === true); }));
+    ipcMain.on('buddy:press', own(press));
+    ipcMain.on('buddy:release', own(release));
     createWindow();
     createTray();
     win.once('show', buildTrayMenu);

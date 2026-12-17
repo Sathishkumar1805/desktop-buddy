@@ -9,13 +9,27 @@ export const SQUASH_MS = 360;
 /** Frames per second to render at. Lower when nothing much is happening. */
 export function frameRate({ state, gesture = null }) {
   if (state === 'sleep') return 5;
-  return state === 'follow' || state === 'land' || gesture ? 30 : 15;
+  return ['follow', 'land', 'drag'].includes(state) || gesture ? 30 : 15;
 }
 
 /** Height scale just after touchdown: dips, then springs back to 1. */
 export function squash(sinceMs) {
   if (sinceMs < 0 || sinceMs >= SQUASH_MS) return 1;
   return 1 - Math.sin((sinceMs / SQUASH_MS) * Math.PI) * 0.16;
+}
+
+/** Turn a resting pose into hanging from the cursor. `k` fades from 0 to 1. */
+export function dangle(p, k) {
+  const mix = (from, to) => from + (to - from) * k;
+  const kick = Math.sin((p.t / 700) * Math.PI * 2);
+  return {
+    ...p,
+    armL: mix(p.armL, 1.5 + kick * 0.12),
+    armR: mix(p.armR, 1.5 - kick * 0.12),
+    lean: p.lean + kick * 0.07 * k,
+    legSwing: mix(p.legSwing, kick * 0.45),
+    capeLift: mix(p.capeLift, 0.02),
+  };
 }
 
 /** Turn a resting pose into a sleeping one. `k` fades from awake (0) to asleep (1). */

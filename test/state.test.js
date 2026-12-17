@@ -45,7 +45,14 @@ test('a requested wave restarts the clock', () => {
   assert.deepEqual(requestWave(rested, 5), { name: 'wave', waveAt: 5 });
 });
 
-test('looks at the cursor least often when asleep and parked', () => {
+test('looks at the cursor least often when asleep, most when it is near', () => {
   assert.ok(pollDelay('sleep', false) > pollDelay('idle', false));
-  assert.ok(pollDelay('idle', false) > pollDelay('follow', true));
+  assert.ok(pollDelay('idle', false) > pollDelay('idle', false, true));
+  assert.equal(pollDelay('drag', false), pollDelay('follow', true));
+});
+
+test('dragging overrides everything, then settles', () => {
+  const held = nextState({ name: 'sleep', waveAt: 0 }, at({ dragging: true, stillMs: SLEEP_AFTER_MS }));
+  assert.equal(held.name, 'drag');
+  assert.equal(nextState(held, at({})).name, 'idle');
 });

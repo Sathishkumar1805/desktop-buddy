@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SQUASH_MS, doze, ease, frameRate, pose, squash } from '../src/renderer/pose.mjs';
+import { SQUASH_MS, dangle, doze, ease, frameRate, pose, squash } from '../src/renderer/pose.mjs';
 
 test('renders fewest frames asleep, never more than 30', () => {
   assert.equal(frameRate({ state: 'follow' }), 30);
@@ -47,4 +47,10 @@ test('lifts the cape and arms in flight', () => {
 test('blinks briefly', () => {
   assert.ok(pose(50).eyeOpen < 1);
   assert.equal(pose(1000).eyeOpen, 1);
+});
+
+test('arms go up while being dragged', () => {
+  const rest = pose(1000);
+  assert.equal(dangle(rest, 0).armL, rest.armL);
+  assert.ok(dangle(rest, 1).armL > rest.armL + 0.8);
 });

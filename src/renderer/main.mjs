@@ -9,7 +9,7 @@ import { createNova } from './heroes/nova.mjs';
 import { createBramble } from './heroes/bramble.mjs';
 import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
-import { doze, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
+import { dangle, doze, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
 import { applyGesture } from './moves.mjs';
 
 const W = 160;
@@ -102,6 +102,7 @@ show('comet');
 
 let motion = { state: 'idle', waveAt: 0, moving: false, facing: -1 };
 let sleepiness = 0;
+let held = 0;
 let landedAt = -Infinity;
 let visible = true;
 let travel = 0;
@@ -130,6 +131,8 @@ function frame() {
   const gesture = resting ? gestureAt(now, waveAt) : null;
   let p = applyGesture(pose(now, { travel, facing }), heroId, gesture);
   p = doze(p, sleepiness);
+  held = ease(held, motion.state === 'drag' ? 1 : 0, dt, 110);
+  p = dangle(p, held);
   p.squash = squash(now - landedAt);
   applyPose(hero, p);
   drift(now, sleepiness);
@@ -153,6 +156,26 @@ window.desktopBuddy.onMotion((next) => {
   motion = next;
   if (changed) update(); // switch frame rate at once
 });
+// Is this window point on the character? The shadow and "z"s do not count.
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const shown = (object) => !object || (object.visible && shown(object.parent));
+window.desktopBuddy.onProbe(({ x, y }) => {
+  pointer.set((x / W) * 2 - 1, 1 - (y / H) * 2);
+  raycaster.setFromCamera(pointer, camera);
+  window.desktopBuddy.hit(raycaster.intersectObject(hero.root, true).some((h) => shown(h.object)));
+});
+
+// The main process moves the window; the page only reports press and release.
+canvas.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  window.desktopBuddy.press();
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, () => window.desktopBuddy.release());
+}
+
 window.desktopBuddy.onHero((id) => { show(id); update(); });
 window.desktopBuddy.onVisible((next) => { visible = next; update(); });
 document.addEventListener('visibilitychange', update);

@@ -15,6 +15,12 @@ or taskbar. Pick one from the tray menu:
 
 Each waves when it arrives and has its own idle habit.
 
+**Drag** your hero to move it, or **click** it to get a wave. Only the character
+itself catches clicks; the space around it passes them to the app underneath. In
+**Stay put** mode it stays where you drop it (not yet remembered after quitting).
+In **Follow cursor** mode it flies ahead of the mouse, so switch to Stay put to
+grab it.
+
 What your buddy does:
 
 - **Idle:** stands, breathes, blinks and now and then plays its habit.
@@ -22,8 +28,7 @@ What your buddy does:
 - **Land:** after 4 seconds of a resting cursor, drops onto the Dock or taskbar.
 - **Wave:** when it appears, when you pick a hero and when it wakes.
 - **Sleep:** after 5 minutes without cursor movement. Move the cursor to wake it. Choose **Follow cursor** in the tray menu to have it
-tag along instead. Clicks pass straight through it, and it never takes keyboard
-focus.
+tag along instead. It never takes keyboard focus.
 
 Early version, drawn in 3D with Three.js. More is planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
 `src/renderer/heroes/`.
