@@ -21,6 +21,11 @@ function homePosition(size, area) {
   return clampToArea({ x: area.x + area.width - size.width - OFFSET.x, y: area.y + area.height }, size, area);
 }
 
+/** Where to come down: straight below, on top of the Dock or taskbar. */
+function landingPosition(pos, size, area) {
+  return clampToArea({ x: pos.x, y: area.y + area.height }, size, area);
+}
+
 /** Where the buddy wants to be: beside the cursor, on the other side if there is no room. */
 function targetFor(cursor, size, area) {
   let x = cursor.x + OFFSET.x;
@@ -37,9 +42,4 @@ function step(pos, target, dtMs) {
   return { x, y };
 }
 
-/** How long to wait before looking at the cursor again. Slower once all is still. */
-function pollDelay(idleMs) {
-  return idleMs < 500 ? 1000 / 30 : 100;
-}
-
-module.exports = { OFFSET, clampToArea, homePosition, targetFor, step, pollDelay };
+module.exports = { OFFSET, clampToArea, homePosition, landingPosition, targetFor, step };

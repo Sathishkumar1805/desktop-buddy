@@ -9,7 +9,7 @@ import { createNova } from './heroes/nova.mjs';
 import { createBramble } from './heroes/bramble.mjs';
 import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
-import { WAVE_MS, ease, frameRate, gestureAt, pose } from './pose.mjs';
+import { doze, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
 import { applyGesture } from './moves.mjs';
 
 const W = 160;
@@ -58,19 +58,51 @@ const BUILDERS = {
 const built = {};
 let heroId = '';
 let hero = null;
-let waveAt = 0;
+let waveAt = -Infinity; // local clock time the latest wave began
 
-/** Swap to a hero and have it say hello. */
+// Sleepy "z"s that drift up beside the head.
+function letterZ() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 52px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 8;
+  g.strokeStyle = '#ffffff';
+  g.strokeText('z', 32, 30);
+  g.fillStyle = '#5b3fa0';
+  g.fillText('z', 32, 30);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  sprite.visible = false;
+  return sprite;
+}
+const zs = [letterZ(), letterZ(), letterZ()];
+scene.add(...zs);
+
+function drift(now, k) {
+  zs.forEach((z, i) => {
+    const u = (now / 3600 + i / 3) % 1;
+    z.visible = k > 0.5;
+    z.position.set(0.7 + u * 0.45, 1.9 + u * 0.7, 0.3);
+    z.scale.setScalar(0.22 + u * 0.25);
+    z.material.opacity = Math.sin(u * Math.PI);
+  });
+}
+
+/** Swap to a hero. */
 function show(id) {
   if (hero) scene.remove(hero.root);
   heroId = id;
   hero = built[id] ??= BUILDERS[id]();
   scene.add(hero.root);
-  waveAt = performance.now();
 }
 show('comet');
 
-let motion = { moving: false, facing: 1 };
+let motion = { state: 'idle', waveAt: 0, moving: false, facing: -1 };
+let sleepiness = 0;
+let landedAt = -Infinity;
 let visible = true;
 let travel = 0;
 let facing = 1;
@@ -93,11 +125,17 @@ function frame() {
   last = now;
   travel = ease(travel, motion.moving ? 1 : 0, dt, 220);
   facing = ease(facing, motion.facing, dt, 160);
-  if (motion.moving) waveAt = now - WAVE_MS; // gestures wait until the flight ends
-  const gesture = motion.moving ? null : gestureAt(now, waveAt);
-  applyPose(hero, applyGesture(pose(now, { travel, facing }), heroId, gesture));
+  sleepiness = ease(sleepiness, motion.state === 'sleep' ? 1 : 0, dt, 300);
+  const resting = motion.state === 'wave' || motion.state === 'idle';
+  const gesture = resting ? gestureAt(now, waveAt) : null;
+  let p = applyGesture(pose(now, { travel, facing }), heroId, gesture);
+  p = doze(p, sleepiness);
+  p.squash = squash(now - landedAt);
+  applyPose(hero, p);
+  drift(now, sleepiness);
   renderer.render(scene, camera);
-  timer = setTimeout(frame, 1000 / frameRate({ moving: motion.moving, gesture }));
+  const squashing = p.squash !== 1;
+  timer = setTimeout(frame, 1000 / frameRate({ state: motion.state, gesture: gesture || squashing }));
 }
 
 function update() {
@@ -107,16 +145,16 @@ function update() {
 }
 
 window.desktopBuddy.onMotion((next) => {
-  const wake = next.moving && !motion.moving;
+  if (next.waveAt !== motion.waveAt) waveAt = performance.now();
+  if (motion.state === 'land' && next.state !== 'land' && next.state !== 'follow') {
+    landedAt = performance.now();
+  }
+  const changed = next.state !== motion.state;
   motion = next;
-  if (wake) update();
+  if (changed) update(); // switch frame rate at once
 });
 window.desktopBuddy.onHero((id) => { show(id); update(); });
-window.desktopBuddy.onVisible((next) => {
-  visible = next;
-  if (next) waveAt = performance.now();
-  update();
-});
+window.desktopBuddy.onVisible((next) => { visible = next; update(); });
 document.addEventListener('visibilitychange', update);
 resize();
 update();

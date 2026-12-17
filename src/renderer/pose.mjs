@@ -4,9 +4,34 @@ export const WAVE_MS = 2200;
 export const QUIRK_MS = 2600;
 export const QUIRK_EVERY_MS = 9000;
 
+export const SQUASH_MS = 360;
+
 /** Frames per second to render at. Lower when nothing much is happening. */
-export function frameRate({ moving, gesture = null }) {
-  return moving || gesture ? 30 : 15;
+export function frameRate({ state, gesture = null }) {
+  if (state === 'sleep') return 5;
+  return state === 'follow' || state === 'land' || gesture ? 30 : 15;
+}
+
+/** Height scale just after touchdown: dips, then springs back to 1. */
+export function squash(sinceMs) {
+  if (sinceMs < 0 || sinceMs >= SQUASH_MS) return 1;
+  return 1 - Math.sin((sinceMs / SQUASH_MS) * Math.PI) * 0.16;
+}
+
+/** Turn a resting pose into a sleeping one. `k` fades from awake (0) to asleep (1). */
+export function doze(p, k) {
+  const mix = (from, to) => from + (to - from) * k;
+  const breath = Math.sin((p.t / 4200) * Math.PI * 2);
+  return {
+    ...p,
+    bob: mix(p.bob, -0.05 + breath * 0.035),
+    yaw: mix(p.yaw, p.yaw * 0.4),
+    headTilt: mix(p.headTilt, 0.26 + breath * 0.03),
+    armL: mix(p.armL, 0.1),
+    armR: mix(p.armR, 0.1),
+    capeAmp: mix(p.capeAmp, 0.015),
+    eyeOpen: k > 0.5 ? 0.12 : p.eyeOpen,
+  };
 }
 
 /** Move `current` toward `target`, independent of frame rate. */
@@ -59,6 +84,7 @@ export function pose(t, { travel = 0, facing = 1 } = {}) {
     capePhase: t / 180,
     capeAmp: mix(0.05, 0.13),
     eyeOpen: blink ? 0.12 : 1,
+    squash: 1,
     gesture: null,
   };
 }

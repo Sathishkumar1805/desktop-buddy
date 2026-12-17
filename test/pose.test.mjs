@@ -1,10 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ease, frameRate, pose } from '../src/renderer/pose.mjs';
+import { SQUASH_MS, doze, ease, frameRate, pose, squash } from '../src/renderer/pose.mjs';
 
-test('renders fewer frames when still, never more than 30', () => {
-  assert.equal(frameRate({ moving: true }), 30);
-  assert.ok(frameRate({ moving: false }) < 30);
+test('renders fewest frames asleep, never more than 30', () => {
+  assert.equal(frameRate({ state: 'follow' }), 30);
+  assert.ok(frameRate({ state: 'idle' }) < 30);
+  assert.ok(frameRate({ state: 'sleep' }) < frameRate({ state: 'idle' }));
+});
+
+test('squashes on touchdown and recovers', () => {
+  assert.equal(squash(-1), 1);
+  assert.ok(squash(SQUASH_MS / 2) < 0.9);
+  assert.equal(squash(SQUASH_MS), 1);
+});
+
+test('closes the eyes and drops the head when asleep', () => {
+  const awake = pose(1000);
+  assert.deepEqual(doze(awake, 0).headTilt, awake.headTilt);
+  const asleep = doze(awake, 1);
+  assert.ok(asleep.eyeOpen < 0.5);
+  assert.ok(asleep.headTilt > awake.headTilt);
 });
 
 test('ease approaches the target and ignores zero or negative time', () => {

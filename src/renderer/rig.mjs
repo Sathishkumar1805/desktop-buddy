@@ -6,6 +6,7 @@
  */
 export function applyPose(rig, p) {
   rig.body.position.y = p.bob;
+  rig.root.scale.set(2 - p.squash, p.squash, 2 - p.squash);
   rig.body.rotation.set(0, p.yaw, p.lean);
   rig.head.rotation.set(0, p.headTurn, p.headTilt);
   rig.armL.rotation.set(-p.armForward * 0.5, 0, -p.armL);

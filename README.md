@@ -13,7 +13,15 @@ or taskbar. Pick one from the tray menu:
 - **Bramble**, a gentle knight with a wooden door for a shield
 - **Zip**, a gecko courier
 
-Each waves when it arrives and has its own idle habit. Choose **Follow cursor** in the tray menu to have it
+Each waves when it arrives and has its own idle habit.
+
+What your buddy does:
+
+- **Idle:** stands, breathes, blinks and now and then plays its habit.
+- **Follow:** flies beside the cursor (with **Follow cursor** on).
+- **Land:** after 4 seconds of a resting cursor, drops onto the Dock or taskbar.
+- **Wave:** when it appears, when you pick a hero and when it wakes.
+- **Sleep:** after 5 minutes without cursor movement. Move the cursor to wake it. Choose **Follow cursor** in the tray menu to have it
 tag along instead. Clicks pass straight through it, and it never takes keyboard
 focus.
 

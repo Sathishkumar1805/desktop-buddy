@@ -2,7 +2,8 @@
 const path = require('node:path');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron');
 const HEROES = require('./heroes');
-const { homePosition, targetFor, step, pollDelay } = require('./follow');
+const { homePosition, landingPosition, targetFor, step } = require('./follow');
+const { initialState, requestWave, nextState, pollDelay } = require('./state');
 
 const SIZE = { width: 160, height: 180 };
 
@@ -12,8 +13,10 @@ let timer = null;
 let pos = null;
 let last = 0;
 let lastActive = 0;
+let state = initialState(0);
+let facing = -1; // look in toward the screen
 let lastCursor = { x: 0, y: 0 };
-let lastMotion = '';
+let lastSent = '';
 let follow = false; // off by default: the buddy stays put
 let hero = HEROES[0];
 
@@ -56,10 +59,10 @@ function createWindow() {
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.once('ready-to-show', () => {
     win.showInactive();
-    applyMode();
+    wake();
   });
   win.on('closed', () => {
-    stopFollowing();
+    stopLoop();
     win = null;
   });
   win.loadFile(path.join(__dirname, 'index.html'));
@@ -74,36 +77,53 @@ function moveTo(next) {
   if (Object.keys(bounds).some((key) => bounds[key] !== current[key])) win.setBounds(bounds);
 }
 
-function sendMotion(motion) {
-  const key = `${motion.moving}:${motion.facing}`;
-  if (key === lastMotion) return;
-  lastMotion = key;
-  win.webContents.send('buddy:motion', motion);
+function send(moving) {
+  const message = { state: state.name, waveAt: state.waveAt, moving, facing };
+  const key = Object.values(message).join();
+  if (key === lastSent) return;
+  lastSent = key;
+  win.webContents.send('buddy:motion', message);
 }
 
-/** Follow the cursor, or park. Parked means no cursor polling at all. */
-function applyMode() {
+/** Start the loop afresh, with a hello. */
+function wake() {
   if (!win || !win.isVisible()) return;
-  stopFollowing();
-  lastMotion = '';
-  if (follow) {
-    startFollowing();
-    return;
-  }
-  moveTo(homePosition(SIZE, screen.getPrimaryDisplay().workArea));
-  sendMotion({ moving: false, facing: -1 }); // look in toward the screen
+  stopLoop();
+  lastSent = '';
+  lastCursor = screen.getCursorScreenPoint();
+  last = lastActive = Date.now();
+  state = requestWave(state, last);
+  tick();
+}
+
+/** React now to a mode or monitor change instead of waiting for the next poll. */
+function poke() {
+  if (!timer) return;
+  stopLoop();
+  last = Date.now() - 33;
+  tick();
 }
 
 function setHero(next) {
   hero = next;
   win.webContents.send('buddy:hero', hero.id);
+  wake();
   buildTrayMenu();
 }
 
 function setFollow(next) {
   follow = next;
-  applyMode();
+  if (!follow) facing = -1;
+  lastActive = Date.now();
+  poke();
   buildTrayMenu();
+}
+
+/** The spot the buddy stands on when it is not flying. */
+function restingSpot() {
+  if (!follow) return homePosition(SIZE, screen.getPrimaryDisplay().workArea);
+  const center = { x: Math.round(pos.x + SIZE.width / 2), y: Math.round(pos.y + SIZE.height / 2) };
+  return landingPosition(pos, SIZE, screen.getDisplayNearestPoint(center).workArea);
 }
 
 function tick() {
@@ -112,25 +132,32 @@ function tick() {
   last = now;
 
   const cursor = screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(cursor).workArea;
-  const target = targetFor(cursor, SIZE, area);
-  const next = step(pos, target, dt);
-  const dx = next.x - pos.x;
-  const moving = Math.hypot(dx, next.y - pos.y) > 0.3;
-  if (moving || cursor.x !== lastCursor.x || cursor.y !== lastCursor.y) lastActive = now;
+  if (cursor.x !== lastCursor.x || cursor.y !== lastCursor.y) lastActive = now;
   lastCursor = cursor;
-  moveTo(next);
-  sendMotion({ moving, facing: cursor.x < pos.x + SIZE.width / 2 ? -1 : 1 });
-  timer = setTimeout(tick, pollDelay(now - lastActive));
+
+  const rest = restingSpot();
+  const grounded = Math.hypot(rest.x - pos.x, rest.y - pos.y) < 0.5;
+  state = nextState(state, { now, follow, stillMs: now - lastActive, grounded });
+
+  let target = null;
+  if (state.name === 'follow') {
+    target = targetFor(cursor, SIZE, screen.getDisplayNearestPoint(cursor).workArea);
+    facing = cursor.x < pos.x + SIZE.width / 2 ? -1 : 1;
+  } else if (state.name === 'land') {
+    target = rest;
+  }
+  let moving = false;
+  if (target) {
+    const next = step(pos, target, dt);
+    moving = Math.hypot(next.x - pos.x, next.y - pos.y) > 0.3;
+    moveTo(next);
+  }
+
+  send(moving);
+  timer = setTimeout(tick, pollDelay(state.name, follow));
 }
 
-function startFollowing() {
-  if (timer) return;
-  last = lastActive = Date.now();
-  timer = setTimeout(tick, 0);
-}
-
-function stopFollowing() {
+function stopLoop() {
   clearTimeout(timer);
   timer = null;
 }
@@ -139,9 +166,9 @@ function setVisible(visible) {
   if (!win) return;
   if (visible) {
     win.showInactive();
-    applyMode();
+    wake();
   } else {
-    stopFollowing();
+    stopLoop();
     win.hide();
   }
   win.webContents.send('buddy:visible', visible);
@@ -183,14 +210,14 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin') app.dock.hide();
     ipcMain.on('buddy:ready', () => {
       win.webContents.send('buddy:hero', hero.id);
-      applyMode();
+      wake();
     });
     createWindow();
     createTray();
     win.once('show', buildTrayMenu);
     // Re-park (or resume) when monitors, scaling or the Dock change.
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
-      screen.on(event, applyMode);
+      screen.on(event, poke);
     }
   });
   app.on('window-all-closed', () => app.quit());

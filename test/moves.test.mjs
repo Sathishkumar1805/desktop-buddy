@@ -36,3 +36,7 @@ test('a gesture does not change the pose it was given', () => {
   applyGesture(rest, 'comet', { name: 'wave', p: 0.5 });
   assert.deepEqual(rest, copy);
 });
+
+test('the wave lasts as long in the renderer as in the state machine', () => {
+  assert.equal(createRequire(import.meta.url)('../src/state.js').WAVE_MS, WAVE_MS);
+});
