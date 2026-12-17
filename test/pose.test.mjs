@@ -26,7 +26,7 @@ test('lifts the cape and arms in flight', () => {
   const rest = pose(0, { travel: 0 });
   const fly = pose(0, { travel: 1 });
   assert.ok(fly.capeLift > rest.capeLift);
-  assert.ok(fly.armSwing > rest.armSwing);
+  assert.ok(fly.armL > rest.armL);
 });
 
 test('blinks briefly', () => {

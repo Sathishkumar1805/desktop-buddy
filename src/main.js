@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen } = require('electron');
+const HEROES = require('./heroes');
 const { homePosition, targetFor, step, pollDelay } = require('./follow');
 
 const SIZE = { width: 160, height: 180 };
@@ -14,6 +15,7 @@ let lastActive = 0;
 let lastCursor = { x: 0, y: 0 };
 let lastMotion = '';
 let follow = false; // off by default: the buddy stays put
+let hero = HEROES[0];
 
 function createWindow() {
   pos = homePosition(SIZE, screen.getPrimaryDisplay().workArea);
@@ -92,6 +94,12 @@ function applyMode() {
   sendMotion({ moving: false, facing: -1 }); // look in toward the screen
 }
 
+function setHero(next) {
+  hero = next;
+  win.webContents.send('buddy:hero', hero.id);
+  buildTrayMenu();
+}
+
 function setFollow(next) {
   follow = next;
   applyMode();
@@ -145,10 +153,14 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Desk Pals', enabled: false },
     { type: 'separator' },
+    ...HEROES.map((h) => ({
+      label: h.name, type: 'radio', checked: h === hero, click: () => setHero(h),
+    })),
+    { type: 'separator' },
     { label: 'Stay put', type: 'radio', checked: !follow, click: () => setFollow(false) },
     { label: 'Follow cursor', type: 'radio', checked: follow, click: () => setFollow(true) },
     { type: 'separator' },
-    { label: visible ? 'Hide Comet' : 'Show Comet', click: () => setVisible(!visible) },
+    { label: visible ? `Hide ${hero.name}` : `Show ${hero.name}`, click: () => setVisible(!visible) },
     { type: 'separator' },
     { label: 'Quit Desk Pals', click: () => app.quit() },
   ]));
@@ -169,7 +181,10 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.whenReady().then(() => {
     if (process.platform === 'darwin') app.dock.hide();
-    ipcMain.on('buddy:ready', applyMode);
+    ipcMain.on('buddy:ready', () => {
+      win.webContents.send('buddy:hero', hero.id);
+      applyMode();
+    });
     createWindow();
     createTray();
     win.once('show', buildTrayMenu);

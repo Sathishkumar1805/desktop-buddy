@@ -1,7 +1,12 @@
 import { THREE } from './parts.mjs';
 import { createComet } from './heroes/comet.mjs';
+import { createFern } from './heroes/fern.mjs';
+import { createPixel } from './heroes/pixel.mjs';
+import { createTide } from './heroes/tide.mjs';
+import { createEmber } from './heroes/ember.mjs';
 import { applyPose } from './rig.mjs';
-import { ease, frameRate, pose } from './pose.mjs';
+import { WAVE_MS, ease, frameRate, gestureAt, pose } from './pose.mjs';
+import { applyGesture } from './moves.mjs';
 
 const W = 160;
 const H = 180;
@@ -42,8 +47,23 @@ function blobShadow() {
 }
 scene.add(blobShadow());
 
-const hero = createComet();
-scene.add(hero.root);
+const BUILDERS = {
+  comet: createComet, fern: createFern, pixel: createPixel, tide: createTide, ember: createEmber,
+};
+const built = {};
+let heroId = '';
+let hero = null;
+let waveAt = 0;
+
+/** Swap to a hero and have it say hello. */
+function show(id) {
+  if (hero) scene.remove(hero.root);
+  heroId = id;
+  hero = built[id] ??= BUILDERS[id]();
+  scene.add(hero.root);
+  waveAt = performance.now();
+}
+show('comet');
 
 let motion = { moving: false, facing: 1 };
 let visible = true;
@@ -68,9 +88,11 @@ function frame() {
   last = now;
   travel = ease(travel, motion.moving ? 1 : 0, dt, 220);
   facing = ease(facing, motion.facing, dt, 160);
-  applyPose(hero, pose(now, { travel, facing }));
+  if (motion.moving) waveAt = now - WAVE_MS; // gestures wait until the flight ends
+  const gesture = motion.moving ? null : gestureAt(now, waveAt);
+  applyPose(hero, applyGesture(pose(now, { travel, facing }), heroId, gesture));
   renderer.render(scene, camera);
-  timer = setTimeout(frame, 1000 / frameRate(motion));
+  timer = setTimeout(frame, 1000 / frameRate({ moving: motion.moving, gesture }));
 }
 
 function update() {
@@ -84,7 +106,12 @@ window.deskPals.onMotion((next) => {
   motion = next;
   if (wake) update();
 });
-window.deskPals.onVisible((next) => { visible = next; update(); });
+window.deskPals.onHero((id) => { show(id); update(); });
+window.deskPals.onVisible((next) => {
+  visible = next;
+  if (next) waveAt = performance.now();
+  update();
+});
 document.addEventListener('visibilitychange', update);
 resize();
 update();

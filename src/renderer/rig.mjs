@@ -7,9 +7,9 @@
 export function applyPose(rig, p) {
   rig.body.position.y = p.bob;
   rig.body.rotation.set(0, p.yaw, p.lean);
-  rig.head.rotation.z = p.headTilt;
-  rig.armL.rotation.z = -p.armSwing;
-  rig.armR.rotation.z = p.armSwing;
+  rig.head.rotation.set(0, p.headTurn, p.headTilt);
+  rig.armL.rotation.set(-p.armForward * 0.5, 0, -p.armL);
+  rig.armR.rotation.set(-p.armForward, 0, p.armR);
   rig.legL.rotation.x = p.legSwing;
   rig.legR.rotation.x = p.legSwing * 0.6;
   for (const eye of rig.eyes) eye.scale.y = p.eyeOpen;

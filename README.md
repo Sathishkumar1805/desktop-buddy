@@ -1,12 +1,19 @@
 # Desk Pals
 
-A small desktop buddy for macOS and Windows. Comet, a masked flyer, sits just
-above your Dock or taskbar. Choose **Follow cursor** in the tray menu to have it
+A small desktop buddy for macOS and Windows. Your hero sits just above your Dock
+or taskbar. Pick one from the tray menu:
+
+- **Comet**, a masked flyer
+- **Fern**, a gardener with a leaf hood
+- **Pixel**, a robot with a screen face
+- **Tide**, a diver with a round helmet
+- **Ember**, a fox with a scarf
+
+Each waves when it arrives and has its own idle habit. Choose **Follow cursor** in the tray menu to have it
 tag along instead. Clicks pass straight through it, and it never takes keyboard
 focus.
 
-Early version: one hero (Comet, drawn in 3D with Three.js). More is
-planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
+Early version, drawn in 3D with Three.js. More is planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
 `src/renderer/heroes/`.
 
 ## Run from source
@@ -15,6 +22,8 @@ Needs Node.js 22.12 or newer.
 
     npm ci
     npm start
+
+Your choice is not yet saved between launches.
 
 Use the comet icon in the menu bar (macOS) or system tray (Windows) to hide or
 quit.
