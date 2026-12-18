@@ -95,8 +95,9 @@ again, and your hero answers out loud. Everything happens on your computer:
 
 The hotkey is a press-to-start, press-to-stop key, not "hold to talk". The
 framework Electron cannot see when a key is released, and a "hold" key would need
-a native keyboard-listening add-on and extra system permissions. Pressing the
-hotkey while your hero thinks cancels the reply, and pressing it while it speaks
+a native keyboard-listening add-on and extra system permissions. Silent or
+very short recordings are skipped, because Whisper makes up words for silence.
+Pressing the hotkey while your hero thinks cancels the reply, and pressing it while it speaks
 starts a new question.
 
 **Setup on macOS**

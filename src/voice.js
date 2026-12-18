@@ -37,6 +37,25 @@ function nextVoice(state, event) {
   return NEXT[state]?.[event] ?? state;
 }
 
+const QUIET_RMS = 0.004; // about -48 dB: a silent room, not speech
+
+/**
+ * How loud a 16-bit WAV recording is (0 to 1, root mean square). Whisper
+ * invents words such as "you" for silence, so quiet clips are skipped.
+ */
+function audioLevel(wav) {
+  const bytes = new Uint8Array(wav);
+  if (bytes.length <= 44) return 0;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = Math.floor((bytes.length - 44) / 2);
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    const s = view.getInt16(44 + i * 2, true) / 32768;
+    sum += s * s;
+  }
+  return Math.sqrt(sum / count);
+}
+
 /** Tags that Whisper writes for non-speech, like [BLANK_AUDIO] or (music). */
 function cleanTranscript(raw) {
   const text = String(raw)
@@ -116,6 +135,6 @@ function setupSteps(gaps, { platform, dataDir, chatModel, installed = [] }) {
 
 module.exports = {
   DEFAULT_HOTKEY, HOTKEY_CHOICES, MAX_RECORD_MS, MIN_AUDIO_BYTES, MODEL_FILE, MODEL_URL,
-  isValidAccelerator, nextVoice, cleanTranscript, speechText, whisperArgs,
+  QUIET_RMS, audioLevel, isValidAccelerator, nextVoice, cleanTranscript, speechText, whisperArgs,
   whisperCandidates, modelCandidates, setupSteps,
 };

@@ -394,7 +394,7 @@ function finishRecording() {
 async function handleAudio(wav) {
   closeRecorder();
   if (voiceState !== 'processing') return;
-  if (wav.byteLength < voice.MIN_AUDIO_BYTES) {
+  if (wav.byteLength < voice.MIN_AUDIO_BYTES || voice.audioLevel(wav) < voice.QUIET_RMS) {
     say("I didn't catch that. Press the hotkey, talk, then press it again.", 6000);
     setVoiceState('failed');
     return;

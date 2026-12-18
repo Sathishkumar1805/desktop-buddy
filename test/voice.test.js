@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   DEFAULT_HOTKEY, HOTKEY_CHOICES, isValidAccelerator, nextVoice, cleanTranscript, speechText,
-  whisperArgs, whisperCandidates, modelCandidates, setupSteps, MODEL_FILE,
+  QUIET_RMS, audioLevel, whisperArgs, whisperCandidates, modelCandidates, setupSteps, MODEL_FILE,
 } = require('../src/voice');
 
 test('hotkeys: real accelerators pass, risky or odd ones do not', () => {
@@ -71,4 +71,13 @@ test('setup steps name only what is missing, and differ by system', () => {
   assert.match(win, /whisper-bin-x64\.zip/);
   assert.match(win, /Settings > Privacy/);
   assert.doesNotMatch(win, /brew/);
+});
+
+test('silent recordings are told apart from speech', () => {
+  const { encodeWav } = require('../src/wav');
+  const tone = (amp) => new Float32Array(16000).map((_, i) => Math.sin(i / 8) * amp);
+  assert.equal(audioLevel(encodeWav([new Float32Array(16000)], 16000)), 0);
+  assert.ok(audioLevel(encodeWav([tone(0.001)], 16000)) < QUIET_RMS); // faint hiss
+  assert.ok(audioLevel(encodeWav([tone(0.2)], 16000)) > QUIET_RMS * 10); // talking
+  assert.equal(audioLevel(new ArrayBuffer(10)), 0);
 });
