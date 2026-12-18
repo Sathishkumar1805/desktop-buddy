@@ -213,3 +213,8 @@ is built or published until you push a tag.
 3. The workflow runs the tests, builds the macOS and Windows installers, and
    creates a release with both `.dmg` files, the Windows setup, and
    `SHA256SUMS.txt`. The tag must match `package.json`, or the build stops.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Desktop Buddy bundles Electron and Three.js, which are
+also MIT-licensed.
