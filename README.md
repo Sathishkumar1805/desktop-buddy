@@ -127,7 +127,7 @@ whisper.cpp program or model file (for example a larger or multilingual model),
 set `whisperPath` and `whisperModel` to full paths in `settings.json`. If the
 setup box says something is missing, **Voice > Setup help...** shows it again.
 
-## Chat (optional, off by default)
+## Run from source
 
 Needs Node.js 22.12 or newer.
 
