@@ -1,7 +1,11 @@
 # Desktop Buddy
 
-A small desktop buddy for macOS and Windows. Your hero sits just above your Dock
-or taskbar. Pick one from the tray menu:
+A small 3D hero that lives on your desktop, for **macOS** and **Windows**. It stands
+just above your Dock or taskbar, waves when you click it, reminds you to stretch and
+drink water, and can follow your cursor. Everything runs on your computer: there are
+no accounts, no cloud services and no tracking.
+
+Pick your hero from the menu:
 
 - **Comet**, a masked flyer
 - **Fern**, a gardener with a leaf hood
@@ -13,12 +17,14 @@ or taskbar. Pick one from the tray menu:
 - **Bramble**, a gentle knight with a wooden door for a shield
 - **Zip**, a gecko courier
 
-Each waves when it arrives and has its own idle habit.
+Each one waves when it arrives and has its own idle habit.
 
 ## Install
 
-Download the installer for your computer from the
-[Releases page](../../releases/latest) of this repository:
+### 1. Download
+
+Open the [latest release](../../releases/latest) and download the file for your
+computer:
 
 | Your computer | File |
 |---|---|
@@ -26,50 +32,125 @@ Download the installer for your computer from the
 | Mac with an Intel chip | `Desktop-Buddy-<version>-mac-x64.dmg` |
 | Windows 10 or 11 (64-bit) | `Desktop-Buddy-<version>-windows-setup.exe` |
 
-Not sure which Mac you have? Choose Apple menu > About This Mac: "Chip: Apple M..."
-means Apple silicon, "Processor: Intel" means Intel. `SHA256SUMS.txt` on the
-release lets you check that a download is intact (`shasum -a 256 <file>` on macOS,
+Not sure which Mac you have? Choose Apple menu > About This Mac. "Chip: Apple M..."
+means Apple silicon; "Processor: Intel" means Intel.
+
+### 2. Install
+
+**On a Mac**
+
+1. Double-click the `.dmg` file.
+2. Drag **Desktop Buddy** onto the **Applications** folder in the window that opens.
+3. Open **Applications** and double-click **Desktop Buddy**.
+4. The first time, macOS says it cannot check the app for malicious software. This
+   is expected, because the app is not signed with a paid Apple certificate. Follow
+   the short steps in [Opening an unsigned app](#opening-an-unsigned-app). You do
+   this once.
+
+**On Windows**
+
+1. Double-click `Desktop-Buddy-<version>-windows-setup.exe`.
+2. If a blue "Windows protected your PC" box appears, click **More info**, then
+   **Run anyway**. This is expected, because the app is not signed with a paid
+   certificate. See [Opening an unsigned app](#opening-an-unsigned-app).
+3. The installer runs by itself. It installs for your user only and needs no
+   administrator rights, then starts Desktop Buddy.
+
+Windows has been built and packaged, but it has not yet been tested on a real
+Windows PC. If something does not work, please
+[open an issue](../../issues).
+
+### 3. Check that it works
+
+Within a few seconds your hero appears at the **bottom right** of your main screen,
+just above the Dock or taskbar, and waves. There is no window and no Dock or
+taskbar icon. Everything is controlled from a small **comet icon**:
+
+- **Mac:** at the top right of the screen, in the menu bar.
+- **Windows:** at the bottom right, near the clock. If you cannot see it, click the
+  small **^** arrow to show hidden icons. You can drag the comet out to keep it
+  visible.
+
+Click the comet icon to open the menu.
+
+Optional: for a quick check that a download is intact, compare it with
+`SHA256SUMS.txt` on the release (`shasum -a 256 <file>` on a Mac,
 `certutil -hashfile <file> SHA256` on Windows).
 
-**macOS:** open the `.dmg` and drag Desktop Buddy to Applications. **Windows:** run
-the setup file; it installs for your user only and needs no administrator rights.
-Both are unsigned, so your system will warn you the first time. See
-[Opening an unsigned app](#opening-an-unsigned-app) below. Desktop Buddy has no
-auto-update and makes no network calls of its own; to update, install a newer
-release over the old one.
+## Use it
 
-**Settings** are in the tray menu and are remembered after you quit:
+**With your mouse**
 
-- **Pause:** freezes your buddy and stops reminders. Clicks pass through it.
-- **Size:** small, medium or large.
-- **Speed:** how fast it flies and lands.
-- **Reminders on**, and how often.
-- **Start at login:** available in the installed app, not when run from source.
+- **Click** your hero: it waves.
+- **Drag** it anywhere on any screen. It stays where you drop it.
+- **Double-click** it to chat, if you have turned on [Chat](#chat-optional-off-by-default).
+- Only the character itself catches clicks. The space around it passes your clicks
+  through to the app underneath, and your hero never takes keyboard focus.
 
-Your hero, follow mode and the spot you dropped it are saved too.
+**From the menu (the comet icon)**
 
-**Drag** your hero to move it, or **click** it to get a wave. Only the character
-itself catches clicks; the space around it passes them to the app underneath. In
-**Stay put** mode it stays where you drop it.
-In **Follow cursor** mode it flies ahead of the mouse, so switch to Stay put to
-grab it.
+| Menu item | What it does |
+|---|---|
+| Hero names | Switch hero. It waves hello. |
+| **Stay put** / **Follow cursor** | Stay put: your hero stays where you drop it. Follow cursor: it flies along beside the mouse, then lands when the mouse rests. You cannot grab it while it is following, so switch back to Stay put first. |
+| **Pause** | Freezes your hero, stops reminders, and lets all clicks through. |
+| **Size** | Small, medium or large. |
+| **Speed** | How fast it flies and lands. |
+| **Reminders** | Turn on or off, and choose every 15, 30, 45, 60 or 90 minutes. |
+| **Chat** and **Voice** | Optional. Off until you turn them on. See below. |
+| **Start at login** | Opens Desktop Buddy when you log in. |
+| **Hide** / **Show** (with your hero's name) | Hides your hero without quitting. |
+| **Quit Desktop Buddy** | Closes the app. |
 
-**Reminders:** your buddy waves and shows a speech bubble, taking turns between
-stretching and drinking water. Set the interval (or turn them off) under
-**Reminders** in the tray menu; the default is every 30 minutes. Five minutes
-without keyboard or mouse input counts as a break and restarts the count.
+Your hero, mode, size, speed, reminder choices and the spot where you dropped your
+hero are remembered the next time you open the app.
 
-What your buddy does:
+**What your hero does by itself**
 
-- **Idle:** stands, breathes, blinks and now and then plays its habit.
-- **Follow:** flies beside the cursor (with **Follow cursor** on).
-- **Land:** after 4 seconds of a resting cursor, drops onto the Dock or taskbar.
-- **Wave:** when it appears, when you pick a hero and when it wakes.
-- **Sleep:** after 5 minutes without cursor movement. Move the cursor to wake it. Choose **Follow cursor** in the tray menu to have it
-tag along instead. It never takes keyboard focus.
+- **Idle:** stands, breathes, blinks and now and then does its own little habit.
+- **Follow:** flies beside the cursor (only with **Follow cursor** on).
+- **Land:** after the cursor rests for 4 seconds, it comes down onto the Dock or
+  taskbar.
+- **Sleep:** after 5 minutes without mouse movement it dozes off, with closed eyes
+  and drifting z's. Move the mouse to wake it. It waves.
 
-Early version, drawn in 3D with Three.js. More is planned. Animation logic is in `src/renderer/pose.mjs`; each hero is a file in
-`src/renderer/heroes/`.
+**Reminders:** your hero waves and shows a speech bubble, taking turns between
+"time to stretch" and "have some water". Click your hero to dismiss the bubble.
+Five minutes without any keyboard or mouse use counts as a break and restarts the
+timer. **Reminders > Remind me now** shows one straight away.
+
+## Uninstall
+
+**Mac:** choose **Quit Desktop Buddy** from the menu, then drag **Desktop Buddy**
+from Applications to the Trash. If you turned on Start at login, also remove it in
+System Settings > General > Login Items.
+
+**Windows:** open Settings > Apps > Installed apps, find **Desktop Buddy** and choose
+Uninstall.
+
+Your saved settings stay behind (they are tiny). To remove them too, delete the
+`Desktop Buddy` folder in `~/Library/Application Support` on a Mac, or in
+`%APPDATA%` on Windows. If you set up voice, the speech model is inside that folder.
+
+## Troubleshooting
+
+- **I cannot see my hero.** Open the comet menu. If it says **Show**, choose it. Make
+  sure **Pause** is not ticked. If you plug in or unplug a monitor, your hero is moved
+  back onto a screen you can see.
+- **I cannot see the comet icon.** On a Mac with a crowded menu bar or a notch, the
+  icon can be hidden behind the notch: quit a few menu bar apps or hold Cmd and drag
+  icons to make room. On Windows, look under the **^** arrow.
+- **My clicks do not reach the hero.** Check whether **Follow cursor** is on. Switch
+  to **Stay put**.
+- **No reminders.** Open **Reminders** and check that **Reminders on** is ticked.
+  Remember that time away from the keyboard restarts the timer, and **Pause** stops
+  reminders.
+- **macOS says the app is "damaged" or cannot be opened.** See
+  [Opening an unsigned app](#opening-an-unsigned-app).
+- **Chat or Voice asks for setup.** That is normal the first time. A box lists the
+  exact steps. **Setup help...** in the Chat or Voice menu shows it again.
+- **Windows SmartScreen blocks the installer.** Click **More info**, then
+  **Run anyway**.
 
 ## Chat (optional, off by default)
 
