@@ -36,7 +36,8 @@
         }
       ],
       "extendInfo": {
-        "LSUIElement": true
+        "LSUIElement": true,
+        "NSMicrophoneUsageDescription": "Desktop Buddy listens only while you hold a voice conversation, and only on this computer."
       }
     },
     "win": {

@@ -1,11 +1,17 @@
 'use strict';
 const path = require('node:path');
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, powerMonitor, screen } = require('electron');
+const fs = require('node:fs');
+const {
+  app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen,
+  session, systemPreferences,
+} = require('electron');
 const HEROES = require('./heroes');
 const reminders = require('./reminders');
 const settings = require('./settings');
 const chat = require('./chat');
 const ollama = require('./ollama');
+const voice = require('./voice');
+const speech = require('./speech');
 const { bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
 const { startDrag, dragTo, isDoubleClick } = require('./drag');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
@@ -40,6 +46,11 @@ let chatAbort = null; // cancels the reply in progress
 let history = []; // this conversation, in memory only
 let lastClickAt = 0;
 let setupShown = false;
+let voiceState = 'idle'; // idle, recording, processing, speaking
+let recorder = null; // hidden window that holds the microphone while recording
+let recordTimer = null;
+let voiceAbort = null; // cancels transcribing
+let speaker = null; // the system voice, while it talks
 
 const heroName = () => HEROES.find((h) => h.id === prefs.hero).name;
 const sizeFor = (name) => ({
@@ -236,7 +247,7 @@ async function openChat() {
   chatWin.focus();
 }
 
-/** Send a message and stream the reply into the bubble. */
+/** Send a message and stream the reply into the bubble. Resolves with the reply, or null. */
 async function askBuddy(text) {
   cancelChat();
   const run = new AbortController();
@@ -252,8 +263,9 @@ async function askBuddy(text) {
     history = chat.remember(history, text, reply);
     const shown = chat.fitReply(reply) || '…';
     say(shown, chat.replyHoldMs(shown));
+    return reply;
   } catch (error) {
-    if (run.signal.aborted) return;
+    if (run.signal.aborted) return null;
     hush();
     if (error.kind === 'not-running' || error.kind === 'missing-model') {
       const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel).catch(() => ({ installed: [] }));
@@ -261,9 +273,209 @@ async function askBuddy(text) {
     } else {
       say("Hmm, I couldn't think of an answer. Try again?", 8000);
     }
+    return null;
   } finally {
     if (chatAbort === run) chatAbort = null;
   }
+}
+
+/** ---- Local voice (optional) ---- */
+
+const dataDir = () => app.getPath('userData');
+const firstThatExists = (list) => list.find((file) => fs.existsSync(file));
+
+function findWhisper() {
+  return firstThatExists(voice.whisperCandidates(process.platform, {
+    custom: prefs.whisperPath,
+    pathDirs: (process.env.PATH || '').split(path.delimiter).filter(Boolean),
+    dataDir: dataDir(),
+  }));
+}
+
+function findModel() {
+  return firstThatExists(voice.modelCandidates(process.platform, { custom: prefs.whisperModel, dataDir: dataDir() }));
+}
+
+/**
+ * What is missing before voice can work. Empty means ready.
+ * The system asks for the microphone only when `askMic` is set (at the first
+ * recording), and never while something else is still missing.
+ */
+async function voiceGaps({ askMic = false } = {}) {
+  const gaps = [];
+  let installed = [];
+  if (!findWhisper()) gaps.push('whisper');
+  if (!findModel()) gaps.push('model');
+  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  if (!status.ok) {
+    gaps.push(status.kind === 'not-running' ? 'ollama-off' : 'ollama-model');
+    installed = status.installed;
+  }
+  if (process.platform === 'darwin') {
+    let access = systemPreferences.getMediaAccessStatus('microphone');
+    if (access === 'not-determined' && askMic && gaps.length === 0) {
+      access = (await systemPreferences.askForMediaAccess('microphone')) ? 'granted' : 'denied';
+    }
+    if (access === 'denied' || access === 'restricted') gaps.push('mic-denied');
+  }
+  return { gaps, installed };
+}
+
+async function showVoiceSetup(gaps, installed) {
+  if (setupShown) return;
+  setupShown = true;
+  const { title, steps } = voice.setupSteps(gaps, {
+    platform: process.platform, dataDir: dataDir(), chatModel: prefs.chatModel, installed,
+  });
+  await dialog.showMessageBox({
+    type: 'info',
+    title: 'Desktop Buddy voice',
+    message: title,
+    detail: steps.map((step, i) => `${i + 1}. ${step}`).join('\n'),
+    buttons: ['OK'],
+  });
+  setupShown = false;
+}
+
+function setVoiceState(event) {
+  const next = voice.nextVoice(voiceState, event);
+  if (next === voiceState) return false;
+  voiceState = next;
+  if (win) win.webContents.send('buddy:listening', voiceState === 'recording');
+  return true;
+}
+
+function closeRecorder() {
+  clearTimeout(recordTimer);
+  if (recorder) recorder.destroy(); // closing the window also releases the microphone
+  recorder = null;
+}
+
+/** Stop everything voice is doing: recording, transcribing, thinking, speaking. */
+function cancelVoice() {
+  if (voiceAbort) voiceAbort.abort();
+  voiceAbort = null;
+  if (speaker) speaker.stop();
+  speaker = null;
+  closeRecorder();
+  cancelChat();
+  setVoiceState('cancel');
+}
+
+async function startRecording() {
+  const { gaps, installed } = await voiceGaps({ askMic: true });
+  if (gaps.length) {
+    showVoiceSetup(gaps, installed);
+    return;
+  }
+  if (!setVoiceState('hotkey')) return;
+  hush();
+  recorder = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  recorder.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await recorder.loadFile(path.join(__dirname, 'recorder.html'));
+  if (voiceState === 'recording' && recorder) recorder.webContents.send('rec:command', 'start');
+}
+
+function finishRecording() {
+  if (!setVoiceState('hotkey')) return;
+  clearTimeout(recordTimer);
+  say('Transcribing…', null);
+  recorder?.webContents.send('rec:command', 'stop');
+}
+
+async function handleAudio(wav) {
+  closeRecorder();
+  if (voiceState !== 'processing') return;
+  if (wav.byteLength < voice.MIN_AUDIO_BYTES) {
+    say("I didn't catch that. Press the hotkey, talk, then press it again.", 6000);
+    setVoiceState('failed');
+    return;
+  }
+  const run = new AbortController();
+  voiceAbort = run;
+  try {
+    const text = await speech.withTempAudio(wav, (file) => speech.transcribe({
+      program: findWhisper(), model: findModel(), wavPath: file, signal: run.signal,
+    })); // the recording is deleted as soon as this returns
+    if (run.signal.aborted) return;
+    if (!text) {
+      say("I didn't catch that. Try again?", 6000);
+      setVoiceState('failed');
+      return;
+    }
+    const reply = await askBuddy(text);
+    if (run.signal.aborted || voiceState !== 'processing') return;
+    const aloud = reply && voice.speechText(reply);
+    if (!aloud) {
+      setVoiceState('failed');
+      return;
+    }
+    setVoiceState('replied');
+    speaker = speech.speak(aloud);
+    const mine = speaker;
+    await mine.done;
+    if (speaker === mine) {
+      speaker = null;
+      setVoiceState('spoken');
+    }
+  } catch (error) {
+    if (run.signal.aborted) return;
+    console.error('Voice failed:', error.message, error.detail || '');
+    say("Sorry, I couldn't understand that audio.", 6000);
+    setVoiceState('failed');
+  } finally {
+    if (voiceAbort === run) voiceAbort = null;
+  }
+}
+
+function onHotkey() {
+  if (!prefs.voiceOn || prefs.paused || !win || !win.isVisible()) return;
+  if (voiceState === 'recording') {
+    finishRecording();
+  } else if (voiceState === 'processing') {
+    cancelVoice();
+  } else {
+    if (speaker) speaker.stop();
+    speaker = null;
+    startRecording();
+  }
+}
+
+/** (Re)register the hotkey. It is only held while voice is on. */
+function applyHotkey() {
+  globalShortcut.unregisterAll();
+  if (!prefs.voiceOn) return;
+  if (!globalShortcut.register(prefs.voiceHotkey, onHotkey)) {
+    dialog.showMessageBox({
+      type: 'warning', title: 'Desktop Buddy voice', buttons: ['OK'],
+      message: `The hotkey ${prefs.voiceHotkey} is already used by another app`,
+      detail: 'Pick another one under Voice > Hotkey in the tray menu.',
+    });
+  }
+}
+
+async function setVoice(on) {
+  choose({ voiceOn: on });
+  applyHotkey();
+  if (!on) {
+    cancelVoice();
+    return;
+  }
+  const { gaps, installed } = await voiceGaps();
+  if (gaps.length) showVoiceSetup(gaps, installed);
+}
+
+function setHotkey(voiceHotkey) {
+  choose({ voiceHotkey });
+  applyHotkey();
 }
 
 /** Turn chat on or off. Turning it on checks that Ollama and the model are there. */
@@ -336,7 +548,7 @@ function probe(cursor) {
 
 function press() {
   if (!catching || drag) return;
-  cancelChat();
+  cancelVoice();
   hush(); // a click also dismisses a reminder or reply
   drag = startDrag(screen.getCursorScreenPoint(), pos);
   poke();
@@ -419,6 +631,7 @@ function setPaused(paused) {
   choose({ paused });
   win.webContents.send('buddy:paused', paused);
   if (paused) {
+    cancelVoice();
     park();
     return;
   }
@@ -584,6 +797,36 @@ function buildTrayMenu() {
         } },
       ],
     },
+    {
+      label: 'Voice (local push-to-talk)',
+      submenu: [
+        { label: 'Voice on', type: 'checkbox', checked: prefs.voiceOn, click: () => setVoice(!prefs.voiceOn) },
+        { label: 'Hotkey', submenu: [
+          ...voice.HOTKEY_CHOICES.map((key) => ({
+            label: key.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'),
+            type: 'radio',
+            checked: prefs.voiceHotkey === key,
+            click: () => setHotkey(key),
+          })),
+          ...(voice.HOTKEY_CHOICES.includes(prefs.voiceHotkey) ? [] : [{
+            label: `${prefs.voiceHotkey} (from settings.json)`, type: 'radio', checked: true,
+          }]),
+        ] },
+        { label: 'Press the hotkey, talk, press it again', enabled: false },
+        { type: 'separator' },
+        { label: 'Setup help…', click: async () => {
+          const { gaps, installed } = await voiceGaps();
+          if (gaps.length) {
+            showVoiceSetup(gaps, installed);
+            return;
+          }
+          dialog.showMessageBox({
+            type: 'info', title: 'Desktop Buddy voice', buttons: ['OK'], message: 'Voice is ready',
+            detail: `Press ${prefs.voiceHotkey}, talk, then press it again.`,
+          });
+        } },
+      ],
+    },
     { type: 'separator' },
     { label: visible ? `Hide ${heroName()}` : `Show ${heroName()}`, click: () => setVisible(!visible) },
     { type: 'separator' },
@@ -623,6 +866,20 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('buddy:press', own(press));
     ipcMain.on('buddy:release', own(release));
     const chatOnly = (fn) => (event, ...args) => { if (chatWin && event.sender === chatWin.webContents) fn(...args); };
+    const recOnly = (fn) => (event, ...args) => { if (recorder && event.sender === recorder.webContents) fn(...args); };
+    ipcMain.on('rec:started', recOnly(() => {
+      if (voiceState !== 'recording') return;
+      say('Listening… press the hotkey again when you are done.', null);
+      recordTimer = setTimeout(finishRecording, voice.MAX_RECORD_MS);
+    }));
+    ipcMain.on('rec:failed', recOnly((name) => {
+      closeRecorder();
+      hush();
+      setVoiceState('failed');
+      console.error('Microphone failed:', name);
+      showVoiceSetup(['mic-denied'], []);
+    }));
+    ipcMain.on('rec:audio', recOnly((wav) => handleAudio(wav)));
     ipcMain.on('chat:close', chatOnly(closeChatBox));
     ipcMain.on('chat:send', chatOnly((text) => {
       if (typeof text !== 'string' || !text.trim()) return;
@@ -636,12 +893,21 @@ if (!app.requestSingleInstanceLock()) {
         choose({ chatModel });
       }
     }));
+    // Nothing may use the camera, microphone or anything else, except our own hidden
+    // recorder window, and only for audio.
+    const ours = (contents) => Boolean(recorder) && contents === recorder.webContents;
+    session.defaultSession.setPermissionRequestHandler((contents, permission, allow, details) => {
+      allow(permission === 'media' && ours(contents) && (details.mediaTypes || []).every((t) => t === 'audio'));
+    });
+    session.defaultSession.setPermissionCheckHandler((contents, permission) => permission === 'media' && ours(contents));
+    speech.sweepTempAudio(); // recordings left by a crash
     prefsFile = path.join(app.getPath('userData'), 'settings.json');
     prefs = settings.load(prefsFile);
     schedule = reminders.createSchedule(Date.now());
     restartReminders();
     createWindow();
     createTray();
+    applyHotkey();
     setInterval(checkReminders, 1000);
     win.once('show', buildTrayMenu);
     // Re-park (or resume) when monitors, scaling or the Dock change.
@@ -650,5 +916,6 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', cancelChat);
+  app.on('before-quit', cancelVoice);
+  app.on('will-quit', () => globalShortcut.unregisterAll());
 }

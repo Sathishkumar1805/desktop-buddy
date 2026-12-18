@@ -1,0 +1,56 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { encodeWav } = require('../src/wav');
+const { TEMP_PREFIX, withTempAudio, sweepTempAudio, transcribe } = require('../src/speech');
+
+test('WAV files have the right header and size', () => {
+  const wav = new DataView(encodeWav([new Float32Array([0, 1, -1, 2]), new Float32Array([0.5])], 16000));
+  const tag = (o) => String.fromCharCode(wav.getUint8(o), wav.getUint8(o + 1), wav.getUint8(o + 2), wav.getUint8(o + 3));
+  assert.deepEqual([tag(0), tag(8), tag(36)], ['RIFF', 'WAVE', 'data']);
+  assert.equal(wav.byteLength, 44 + 5 * 2);
+  assert.equal(wav.getUint32(24, true), 16000);
+  assert.equal(wav.getUint16(22, true), 1);
+  assert.equal(wav.getInt16(44 + 2, true), 32767); // 1.0
+  assert.equal(wav.getInt16(44 + 4, true), -32768); // -1.0
+  assert.equal(wav.getInt16(44 + 6, true), 32767); // 2.0 is clipped, not wrapped
+});
+
+const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith(TEMP_PREFIX));
+
+test('the recording is deleted after use, and when use fails', async () => {
+  const before = leftovers().length;
+  let seen;
+  await withTempAudio(new ArrayBuffer(8), async (file) => {
+    seen = file;
+    assert.ok(fs.existsSync(file));
+    assert.equal(fs.statSync(file).mode & 0o077, 0, 'owner only');
+  });
+  assert.ok(!fs.existsSync(seen) && !fs.existsSync(path.dirname(seen)));
+  await assert.rejects(withTempAudio(new ArrayBuffer(8), async (file) => { seen = file; throw new Error('boom'); }), /boom/);
+  assert.ok(!fs.existsSync(seen));
+  assert.equal(leftovers().length, before);
+});
+
+test('start-up removes recordings a crash left behind', () => {
+  const stray = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
+  fs.writeFileSync(path.join(stray, 'recording.wav'), 'x');
+  sweepTempAudio();
+  assert.ok(!fs.existsSync(stray));
+});
+
+test('transcribe runs the program with the right arguments and cleans its output', { skip: process.platform === 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-whisper-'));
+  const program = path.join(dir, 'whisper-cli');
+  fs.writeFileSync(program, '#!/bin/sh\necho "args: $*" >&2\nprintf " [BLANK_AUDIO]\\n Hello from the fake.\\n"\n', { mode: 0o755 });
+  const text = await withTempAudio(encodeWav([new Float32Array(100)], 16000),
+    (wavPath) => transcribe({ program, model: '/m/ggml-base.en.bin', wavPath }));
+  assert.equal(text, 'Hello from the fake.');
+  const failing = path.join(dir, 'broken');
+  fs.writeFileSync(failing, '#!/bin/sh\necho "no model" >&2\nexit 3\n', { mode: 0o755 });
+  await assert.rejects(transcribe({ program: failing, model: 'x', wavPath: 'y' }), (e) => /no model/.test(e.detail));
+  fs.rmSync(dir, { recursive: true });
+});

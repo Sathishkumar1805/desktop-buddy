@@ -79,7 +79,55 @@ Settings are saved in `settings.json` in the app's data folder
 (`~/Library/Application Support/Desktop Buddy` on macOS, `%APPDATA%\Desktop Buddy`
 on Windows).
 
-## Run from source
+## Voice (optional, off by default)
+
+Talk to your hero instead of typing. Press a hotkey, say something, press it
+again, and your hero answers out loud. Everything happens on your computer:
+
+1. **Listen:** the microphone is open only between your two key presses (at most
+   20 seconds), never in the background. The recording is saved to a private
+   temporary folder, turned into text by [whisper.cpp](https://github.com/ggml-org/whisper.cpp),
+   and deleted straight away.
+2. **Think:** the text goes to Ollama (same setup as Chat above), and the reply
+   streams into the speech bubble.
+3. **Speak:** the reply is read with your system voice (`say` on macOS, the
+   built-in speech on Windows).
+
+The hotkey is a press-to-start, press-to-stop key, not "hold to talk". The
+framework Electron cannot see when a key is released, and a "hold" key would need
+a native keyboard-listening add-on and extra system permissions. Pressing the
+hotkey while your hero thinks cancels the reply, and pressing it while it speaks
+starts a new question.
+
+**Setup on macOS**
+
+1. Install whisper.cpp: `brew install whisper-cpp`
+2. Download a speech model once (about 150 MB). The setup box prints this exact
+   command with the right folder:
+   `mkdir -p "$HOME/Library/Application Support/Desktop Buddy/models"` and then
+   `curl -L -o "$HOME/Library/Application Support/Desktop Buddy/models/ggml-base.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin`
+3. Set up Ollama as described under Chat.
+4. In the tray menu choose **Voice (local push-to-talk)**, then **Voice on**.
+5. The first time you record, macOS asks to allow the microphone. Say yes. If you
+   said no, turn it on under System Settings > Privacy & Security > Microphone.
+6. Press `Cmd+Alt+B`, talk, press `Cmd+Alt+B` again.
+
+**Setup on Windows**
+
+1. Download `whisper-bin-x64.zip` from the
+   [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) and
+   unzip it so that `whisper-cli.exe` is in `%APPDATA%\Desktop Buddy\whisper\`.
+2. Save the same speech model as `%APPDATA%\Desktop Buddy\models\ggml-base.en.bin`.
+3. Set up Ollama, turn on **Voice on** and press `Ctrl+Alt+B`.
+
+Voice for Windows is written but has not been tried on a real Windows computer.
+
+**Options:** pick another hotkey under **Voice > Hotkey**. To use your own
+whisper.cpp program or model file (for example a larger or multilingual model),
+set `whisperPath` and `whisperModel` to full paths in `settings.json`. If the
+setup box says something is missing, **Voice > Setup help...** shows it again.
+
+## Chat (optional, off by default)
 
 Needs Node.js 22.12 or newer.
 

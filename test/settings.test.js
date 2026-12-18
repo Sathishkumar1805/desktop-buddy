@@ -12,7 +12,8 @@ test('saved choices come back', () => {
   const f = file();
   const chosen = { ...DEFAULTS, hero: 'zip', follow: true, size: 'large', speed: 'slow',
     paused: true, remindersOn: false, reminderMinutes: 60, anchor: { x: -300, y: 40 },
-    chatOn: true, chatModel: 'qwen3:14b' };
+    chatOn: true, chatModel: 'qwen3:14b', voiceOn: true, voiceHotkey: 'F9',
+    whisperPath: '/opt/w/whisper-cli', whisperModel: '/opt/w/m.bin' };
   save(f, chosen);
   assert.deepEqual(load(f), chosen);
 });
@@ -27,6 +28,20 @@ test('a missing or damaged file gives the defaults', () => {
 test('chat is off and uses the default model unless you choose otherwise', () => {
   assert.equal(DEFAULTS.chatOn, false);
   assert.equal(DEFAULTS.chatModel, 'gemma4:12b');
+});
+
+test('voice is off, with a hotkey, until you choose otherwise', () => {
+  assert.equal(DEFAULTS.voiceOn, false);
+  assert.equal(sanitize({ voiceHotkey: 'x' }).voiceHotkey, DEFAULTS.voiceHotkey);
+  assert.equal(sanitize({ whisperPath: 'relative/path' }).whisperPath, '');
+  assert.equal(sanitize({ whisperPath: '/opt/w/whisper-cli' }).whisperPath, '/opt/w/whisper-cli');
+});
+
+test('voice is off, with a hotkey, until you choose otherwise', () => {
+  assert.equal(DEFAULTS.voiceOn, false);
+  assert.equal(sanitize({ voiceHotkey: 'x' }).voiceHotkey, DEFAULTS.voiceHotkey);
+  assert.equal(sanitize({ whisperPath: 'relative/path' }).whisperPath, '');
+  assert.equal(sanitize({ whisperPath: '/opt/w/whisper-cli' }).whisperPath, '/opt/w/whisper-cli');
 });
 
 test('invalid values are replaced one by one', () => {

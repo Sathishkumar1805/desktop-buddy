@@ -15,5 +15,10 @@ contextBridge.exposeInMainWorld('desktopBuddy', {
   sendChat: (text) => ipcRenderer.send('chat:send', text),
   setChatModel: (name) => ipcRenderer.send('chat:model', name),
   closeChat: () => ipcRenderer.send('chat:close'),
+  onRecCommand: (fn) => ipcRenderer.on('rec:command', (_event, command) => fn(command)),
+  recStarted: () => ipcRenderer.send('rec:started'),
+  recFailed: (name) => ipcRenderer.send('rec:failed', name),
+  recAudio: (wav) => ipcRenderer.send('rec:audio', wav),
+  onListening: (fn) => ipcRenderer.on('buddy:listening', (_event, on) => fn(on)),
   ready: () => ipcRenderer.send('buddy:ready'),
 });

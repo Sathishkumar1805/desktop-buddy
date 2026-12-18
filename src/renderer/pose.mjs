@@ -18,6 +18,17 @@ export function squash(sinceMs) {
   return 1 - Math.sin((sinceMs / SQUASH_MS) * Math.PI) * 0.16;
 }
 
+/** Turn a resting pose into listening: head tipped, one hand cupped by the ear. */
+export function listen(p, k) {
+  const mix = (from, to) => from + (to - from) * k;
+  return {
+    ...p,
+    headTilt: p.headTilt + 0.16 * k,
+    armL: mix(p.armL, 2.3 + Math.sin(p.t / 500) * 0.05),
+    armForward: Math.max(p.armForward, 0.45 * k),
+  };
+}
+
 /** Turn a resting pose into hanging from the cursor. `k` fades from 0 to 1. */
 export function dangle(p, k) {
   const mix = (from, to) => from + (to - from) * k;
