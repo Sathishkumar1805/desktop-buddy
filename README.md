@@ -15,6 +15,29 @@ or taskbar. Pick one from the tray menu:
 
 Each waves when it arrives and has its own idle habit.
 
+## Install
+
+Download the installer for your computer from the
+[Releases page](../../releases/latest) of this repository:
+
+| Your computer | File |
+|---|---|
+| Mac with Apple silicon (M1 or newer) | `Desktop-Buddy-<version>-mac-arm64.dmg` |
+| Mac with an Intel chip | `Desktop-Buddy-<version>-mac-x64.dmg` |
+| Windows 10 or 11 (64-bit) | `Desktop-Buddy-<version>-windows-setup.exe` |
+
+Not sure which Mac you have? Choose Apple menu > About This Mac: "Chip: Apple M..."
+means Apple silicon, "Processor: Intel" means Intel. `SHA256SUMS.txt` on the
+release lets you check that a download is intact (`shasum -a 256 <file>` on macOS,
+`certutil -hashfile <file> SHA256` on Windows).
+
+**macOS:** open the `.dmg` and drag Desktop Buddy to Applications. **Windows:** run
+the setup file; it installs for your user only and needs no administrator rights.
+Both are unsigned, so your system will warn you the first time. See
+[Opening an unsigned app](#opening-an-unsigned-app) below. Desktop Buddy has no
+auto-update and makes no network calls of its own; to update, install a newer
+release over the old one.
+
 **Settings** are in the tray menu and are remembered after you quit:
 
 - **Pause:** freezes your buddy and stops reminders. Clicks pass through it.
@@ -141,15 +164,52 @@ quit.
 ## Test and build
 
     npm test
-    npm run dist:mac   # .dmg for Apple silicon and Intel, in dist/
-    npm run dist:win   # Windows installer, in dist/
+    npm run dist:mac   # two .dmg files (Apple silicon and Intel), in dist/
+    npm run dist:win   # Windows setup .exe, in dist/ (build it on Windows)
 
-Pushing a `v*` tag builds both on GitHub Actions and attaches them to a release.
+`dist:mac` also works for the Intel build on an Apple-silicon Mac. `dist:win`
+needs Windows, or a Mac with Rosetta installed, because the installer maker is an
+Intel program.
 
-## Opening an unsigned build
+## Opening an unsigned app
 
-The app is not signed with a paid developer certificate.
+These builds are not signed with a paid developer certificate (that costs money
+every year), so macOS and Windows show a warning the first time. The app is the
+same either way; you are just telling your system you trust it. You can compare the
+download with `SHA256SUMS.txt` first.
 
-- **macOS:** open the `.dmg`, drag Desktop Buddy to Applications and try to open it.
-  Then go to System Settings > Privacy & Security and click **Open Anyway**.
-- **Windows:** in the SmartScreen dialog, click **More info**, then **Run anyway**.
+**macOS** ("Desktop Buddy can't be opened because Apple cannot check it for
+malicious software", or "... is damaged")
+
+1. Drag Desktop Buddy from the `.dmg` to Applications, then open it. macOS refuses.
+   Click **Done** (not "Move to Trash").
+2. Open **System Settings > Privacy & Security** and scroll down to the Security
+   section. You will see "Desktop Buddy was blocked". Click **Open Anyway**, enter
+   your password, then click **Open Anyway** once more.
+3. After that it opens normally. You only do this once per version.
+
+Prefer the terminal? This removes the download flag and does the same job:
+
+    xattr -dr com.apple.quarantine "/Applications/Desktop Buddy.app"
+
+On older macOS versions (before 15) you can also right-click the app, choose
+**Open**, then **Open** again.
+
+**Windows** ("Windows protected your PC")
+
+1. Run the setup file. The blue SmartScreen box appears.
+2. Click **More info**, then **Run anyway**.
+
+If your browser says the file is "not commonly downloaded", choose **Keep** in the
+browser's download list first.
+
+## Making a release
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`). Nothing
+is built or published until you push a tag.
+
+1. Change `version` in `package.json` (for example to `0.2.0`) and commit.
+2. Tag and push: `git tag v0.2.0 && git push origin main v0.2.0`
+3. The workflow runs the tests, builds the macOS and Windows installers, and
+   creates a release with both `.dmg` files, the Windows setup, and
+   `SHA256SUMS.txt`. The tag must match `package.json`, or the build stops.

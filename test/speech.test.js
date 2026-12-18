@@ -27,7 +27,7 @@ test('the recording is deleted after use, and when use fails', async () => {
   await withTempAudio(new ArrayBuffer(8), async (file) => {
     seen = file;
     assert.ok(fs.existsSync(file));
-    assert.equal(fs.statSync(file).mode & 0o077, 0, 'owner only');
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o077, 0, 'owner only');
   });
   assert.ok(!fs.existsSync(seen) && !fs.existsSync(path.dirname(seen)));
   await assert.rejects(withTempAudio(new ArrayBuffer(8), async (file) => { seen = file; throw new Error('boom'); }), /boom/);
