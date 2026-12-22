@@ -194,8 +194,8 @@ it once, and your hero answers out loud. Everything happens on your computer:
    and deleted straight away.
 2. **Think:** the text goes to Ollama (same setup as Chat above), and the reply
    streams into the speech bubble.
-3. **Speak:** the reply is read with your system voice (`say` on macOS, the
-   built-in speech on Windows).
+3. **Speak:** the reply is read aloud by a robot voice (`say -v Zarvox` on macOS,
+   the built-in speech on Windows).
 
 There is no keyboard shortcut to set up, and nothing listens in the background.
 Silent or very short recordings are skipped, because Whisper makes up words for

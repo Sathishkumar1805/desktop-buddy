@@ -54,3 +54,9 @@ test('transcribe runs the program with the right arguments and cleans its output
   await assert.rejects(transcribe({ program: failing, model: 'x', wavPath: 'y' }), (e) => /no model/.test(e.detail));
   fs.rmSync(dir, { recursive: true });
 });
+
+test('the macOS voice is a built-in robot voice that exists on this system', { skip: process.platform !== 'darwin' }, () => {
+  const { execFileSync } = require('node:child_process');
+  const { ROBOT_VOICE } = require('../src/speech');
+  assert.match(execFileSync('say', ['-v', '?'], { encoding: 'utf8' }), new RegExp(`^${ROBOT_VOICE}\\s`, 'm'));
+});

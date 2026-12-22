@@ -43,11 +43,14 @@ function transcribe({ program, model, wavPath, signal, timeoutMs = 60000 }) {
   });
 }
 
-/** Speak with the system voice. The text goes in on stdin, never into a command line. */
+/** The buddy's voice on macOS: a built-in robot voice. */
+const ROBOT_VOICE = 'Zarvox';
+
+/** Speak with the system voice (a robot voice on macOS). The text goes in on stdin, never into a command line. */
 function speak(text, platform = process.platform) {
   let child;
   if (platform === 'darwin') {
-    child = spawn('say', [], { stdio: ['pipe', 'ignore', 'ignore'] });
+    child = spawn('say', ['-v', ROBOT_VOICE], { stdio: ['pipe', 'ignore', 'ignore'] });
   } else if (platform === 'win32') {
     const script = '[Console]::InputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; '
       + '(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak([Console]::In.ReadToEnd())';
@@ -65,4 +68,4 @@ function speak(text, platform = process.platform) {
   return { done, stop: () => child.kill() };
 }
 
-module.exports = { TEMP_PREFIX, withTempAudio, sweepTempAudio, transcribe, speak };
+module.exports = { ROBOT_VOICE, TEMP_PREFIX, withTempAudio, sweepTempAudio, transcribe, speak };
