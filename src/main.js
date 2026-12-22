@@ -2,7 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const {
-  app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen,
+  app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, powerMonitor, screen,
   session, systemPreferences,
 } = require('electron');
 const HEROES = require('./heroes');
@@ -396,7 +396,7 @@ async function startRecording() {
     showVoiceSetup(gaps, installed);
     return;
   }
-  if (!setVoiceState('hotkey')) return;
+  if (!setVoiceState('toggle')) return;
   hush();
   recorder = new BrowserWindow({
     show: false,
@@ -413,7 +413,7 @@ async function startRecording() {
 }
 
 function finishRecording() {
-  if (!setVoiceState('hotkey')) return;
+  if (!setVoiceState('toggle')) return;
   clearTimeout(recordTimer);
   say('Transcribing…', null);
   recorder?.webContents.send('rec:command', 'stop');
@@ -423,7 +423,7 @@ async function handleAudio(wav) {
   closeRecorder();
   if (voiceState !== 'processing') return;
   if (wav.byteLength < voice.MIN_AUDIO_BYTES || voice.audioLevel(wav) < voice.QUIET_RMS) {
-    say("I didn't catch that. Press the hotkey, talk, then press it again.", 6000);
+    say("I didn't catch that. Double-click me, talk, then click me once when you are done.", 6000);
     setVoiceState('failed');
     return;
   }
@@ -464,7 +464,7 @@ async function handleAudio(wav) {
   }
 }
 
-function onHotkey() {
+function onTalk() {
   if (!prefs.voiceOn || prefs.paused || !win || !win.isVisible()) return;
   if (voiceState === 'recording') {
     finishRecording();
@@ -477,33 +477,14 @@ function onHotkey() {
   }
 }
 
-/** (Re)register the hotkey. It is only held while voice is on. */
-function applyHotkey() {
-  globalShortcut.unregisterAll();
-  if (!prefs.voiceOn) return;
-  if (!globalShortcut.register(prefs.voiceHotkey, onHotkey)) {
-    showBox({
-      type: 'warning', title: 'Desktop Buddy voice', buttons: ['OK'],
-      message: `The hotkey ${prefs.voiceHotkey} is already used by another app`,
-      detail: 'Pick another one under Voice > Hotkey in the tray menu.',
-    });
-  }
-}
-
 async function setVoice(on) {
   choose({ voiceOn: on });
-  applyHotkey();
   if (!on) {
     cancelVoice();
     return;
   }
   const { gaps, installed } = await voiceGaps();
   if (gaps.length) showVoiceSetup(gaps, installed);
-}
-
-function setHotkey(voiceHotkey) {
-  choose({ voiceHotkey });
-  applyHotkey();
 }
 
 /** Turn chat on or off. Turning it on checks that Ollama and the model are there. */
@@ -574,9 +555,13 @@ function probe(cursor) {
   return near;
 }
 
+let clickEndsTalk = false; // this press began while recording
+
 function press() {
   if (!catching || drag) return;
-  cancelVoice();
+  // While recording, a click ends the recording; anything else it interrupts.
+  clickEndsTalk = voiceState === 'recording';
+  if (!clickEndsTalk) cancelVoice();
   hush(); // a click also dismisses a reminder or reply
   drag = startDrag(screen.getCursorScreenPoint(), pos);
   poke();
@@ -584,10 +569,14 @@ function press() {
 
 function release() {
   if (!drag) return;
-  if (!drag.moved) {
+  if (!drag.moved && clickEndsTalk) {
+    onTalk(); // finishes the recording
+    lastClickAt = 0;
+  } else if (!drag.moved) {
     const now = Date.now();
     state = requestWave(state, now); // a single click waves
-    if (isDoubleClick(lastClickAt, now)) openChat();
+    // Double-click: talk if voice is on, otherwise open the typing box.
+    if (isDoubleClick(lastClickAt, now)) { if (prefs.voiceOn) onTalk(); else openChat(); }
     lastClickAt = now;
   } else if (!prefs.follow) choose({ anchor: { x: Math.round(pos.x), y: Math.round(pos.y) } });
   drag = null;
@@ -810,7 +799,7 @@ function buildTrayMenu() {
       submenu: [
         { label: 'Chat on', type: 'checkbox', checked: prefs.chatOn, click: () => setChat(!prefs.chatOn) },
         { label: `Model: ${prefs.chatModel}`, enabled: false },
-        { label: 'Double-click your buddy to chat', enabled: false },
+        { label: 'Double-click your buddy to type (when Voice is off)', enabled: false },
         { type: 'separator' },
         { label: 'Setup help…', click: async () => {
           const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
@@ -826,21 +815,10 @@ function buildTrayMenu() {
       ],
     },
     {
-      label: 'Voice (local push-to-talk)',
+      label: 'Voice (local, click to talk)',
       submenu: [
         { label: 'Voice on', type: 'checkbox', checked: prefs.voiceOn, click: () => setVoice(!prefs.voiceOn) },
-        { label: 'Hotkey', submenu: [
-          ...voice.HOTKEY_CHOICES.map((key) => ({
-            label: key.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'),
-            type: 'radio',
-            checked: prefs.voiceHotkey === key,
-            click: () => setHotkey(key),
-          })),
-          ...(voice.HOTKEY_CHOICES.includes(prefs.voiceHotkey) ? [] : [{
-            label: `${prefs.voiceHotkey} (from settings.json)`, type: 'radio', checked: true,
-          }]),
-        ] },
-        { label: 'Press the hotkey, talk, press it again', enabled: false },
+        { label: 'Double-click your buddy, talk, click once to finish', enabled: false },
         { type: 'separator' },
         { label: 'Setup help…', click: async () => {
           const { gaps, installed } = await voiceGaps();
@@ -850,7 +828,7 @@ function buildTrayMenu() {
           }
           showBox({
             type: 'info', title: 'Desktop Buddy voice', buttons: ['OK'], message: 'Voice is ready',
-            detail: `Press ${prefs.voiceHotkey}, talk, then press it again.`,
+            detail: 'Double-click your buddy, talk, then click it once when you are done.',
           });
         } },
       ],
@@ -897,7 +875,7 @@ if (!app.requestSingleInstanceLock()) {
     const recOnly = (fn) => (event, ...args) => { if (recorder && event.sender === recorder.webContents) fn(...args); };
     ipcMain.on('rec:started', recOnly(() => {
       if (voiceState !== 'recording') return;
-      say('Listening… press the hotkey again when you are done.', null);
+      say('Listening… click me when you are done.', null);
       recordTimer = setTimeout(finishRecording, voice.MAX_RECORD_MS);
     }));
     ipcMain.on('rec:failed', recOnly((name) => {
@@ -935,7 +913,6 @@ if (!app.requestSingleInstanceLock()) {
     restartReminders();
     createWindow();
     createTray();
-    applyHotkey();
     setInterval(checkReminders, 1000);
     win.once('show', buildTrayMenu);
     // Re-park (or resume) when monitors, scaling or the Dock change.
@@ -945,5 +922,4 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', cancelVoice);
-  app.on('will-quit', () => globalShortcut.unregisterAll());
 }

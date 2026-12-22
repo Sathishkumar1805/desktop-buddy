@@ -185,11 +185,11 @@ on Windows).
 
 ## Voice (optional, off by default)
 
-Talk to your hero instead of typing. Press a hotkey, say something, press it
-again, and your hero answers out loud. Everything happens on your computer:
+Talk to your hero instead of typing. Double-click your hero, say something, click
+it once, and your hero answers out loud. Everything happens on your computer:
 
-1. **Listen:** the microphone is open only between your two key presses (at most
-   20 seconds), never in the background. The recording is saved to a private
+1. **Listen:** the microphone is open only between your double-click and your next
+   click (at most 20 seconds), never in the background. The recording is saved to a private
    temporary folder, turned into text by [whisper.cpp](https://github.com/ggml-org/whisper.cpp),
    and deleted straight away.
 2. **Think:** the text goes to Ollama (same setup as Chat above), and the reply
@@ -197,12 +197,11 @@ again, and your hero answers out loud. Everything happens on your computer:
 3. **Speak:** the reply is read with your system voice (`say` on macOS, the
    built-in speech on Windows).
 
-The hotkey is a press-to-start, press-to-stop key, not "hold to talk". The
-framework Electron cannot see when a key is released, and a "hold" key would need
-a native keyboard-listening add-on and extra system permissions. Silent or
-very short recordings are skipped, because Whisper makes up words for silence.
-Pressing the hotkey while your hero thinks cancels the reply, and pressing it while it speaks
-starts a new question.
+There is no keyboard shortcut to set up, and nothing listens in the background.
+Silent or very short recordings are skipped, because Whisper makes up words for
+silence. Clicking your hero while it thinks cancels the reply, and clicking it
+while it speaks stops it. When Voice is on, double-click talks; turn Voice off
+to double-click for the typing box instead.
 
 **Setup on macOS**
 
@@ -212,10 +211,10 @@ starts a new question.
    `mkdir -p "$HOME/Library/Application Support/Desktop Buddy/models"` and then
    `curl -L -o "$HOME/Library/Application Support/Desktop Buddy/models/ggml-base.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin`
 3. Set up Ollama as described under Chat.
-4. In the tray menu choose **Voice (local push-to-talk)**, then **Voice on**.
+4. In the tray menu choose **Voice (local, click to talk)**, then **Voice on**.
 5. The first time you record, macOS asks to allow the microphone. Say yes. If you
    said no, turn it on under System Settings > Privacy & Security > Microphone.
-6. Press `Cmd+Alt+B`, talk, press `Cmd+Alt+B` again.
+6. Double-click your hero, talk, then click your hero once.
 
 **Setup on Windows**
 
@@ -223,11 +222,11 @@ starts a new question.
    [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) and
    unzip it so that `whisper-cli.exe` is in `%APPDATA%\Desktop Buddy\whisper\`.
 2. Save the same speech model as `%APPDATA%\Desktop Buddy\models\ggml-base.en.bin`.
-3. Set up Ollama, turn on **Voice on** and press `Ctrl+Alt+B`.
+3. Set up Ollama, turn on **Voice on**, double-click your hero, talk, then click it once.
 
 Voice for Windows is written but has not been tried on a real Windows computer.
 
-**Options:** pick another hotkey under **Voice > Hotkey**. To use your own
+**Options:** to use your own
 whisper.cpp program or model file (for example a larger or multilingual model),
 set `whisperPath` and `whisperModel` to full paths in `settings.json`. If the
 setup box says something is missing, **Voice > Setup help...** shows it again.

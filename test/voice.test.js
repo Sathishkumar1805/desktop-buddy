@@ -2,28 +2,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  DEFAULT_HOTKEY, HOTKEY_CHOICES, isValidAccelerator, nextVoice, cleanTranscript, speechText,
+  nextVoice, cleanTranscript, speechText,
   QUIET_RMS, audioLevel, whisperArgs, whisperCandidates, modelCandidates, setupSteps, MODEL_FILE,
 } = require('../src/voice');
 
-test('hotkeys: real accelerators pass, risky or odd ones do not', () => {
-  for (const ok of [DEFAULT_HOTKEY, ...HOTKEY_CHOICES, 'Ctrl+Shift+F12', 'F5']) assert.ok(isValidAccelerator(ok), ok);
-  for (const bad of ['', 'B', 'a', 'Ctrl+', 'Ctrl+Ctrl+B', 'Hyper+B', 'Ctrl+Alt+Shift+Foo', 5, null, 'Ctrl+'.repeat(20) + 'B']) {
-    assert.ok(!isValidAccelerator(bad), String(bad));
-  }
-});
-
-test('one hotkey walks idle, recording, processing', () => {
+test('one click walks idle, recording, processing', () => {
   let s = 'idle';
-  s = nextVoice(s, 'hotkey'); assert.equal(s, 'recording');
-  s = nextVoice(s, 'hotkey'); assert.equal(s, 'processing');
+  s = nextVoice(s, 'toggle'); assert.equal(s, 'recording');
+  s = nextVoice(s, 'toggle'); assert.equal(s, 'processing');
   s = nextVoice(s, 'replied'); assert.equal(s, 'speaking');
   s = nextVoice(s, 'spoken'); assert.equal(s, 'idle');
 });
 
-test('the hotkey cancels a reply in progress, and talking over the voice starts again', () => {
-  assert.equal(nextVoice('processing', 'hotkey'), 'idle');
-  assert.equal(nextVoice('speaking', 'hotkey'), 'recording');
+test('a click cancels a reply in progress, and talking over the voice starts again', () => {
+  assert.equal(nextVoice('processing', 'toggle'), 'idle');
+  assert.equal(nextVoice('speaking', 'toggle'), 'recording');
   assert.equal(nextVoice('recording', 'timeout'), 'processing');
   assert.equal(nextVoice('idle', 'spoken'), 'idle'); // stray events change nothing
   for (const s of ['recording', 'processing', 'speaking']) assert.equal(nextVoice(s, 'cancel'), 'idle');

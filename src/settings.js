@@ -5,7 +5,6 @@ const path = require('node:path');
 const HEROES = require('./heroes');
 const { INTERVALS_MIN, DEFAULT_MIN } = require('./reminders');
 const { DEFAULT_MODEL, MODEL_PATTERN } = require('./chat');
-const { DEFAULT_HOTKEY, isValidAccelerator } = require('./voice');
 
 const SIZES = { small: 0.75, medium: 1, large: 1.35 };
 const SPEEDS = { slow: 0.5, normal: 1, fast: 2 };
@@ -22,7 +21,6 @@ const DEFAULTS = Object.freeze({
   chatOn: false, // optional, and off until you turn it on
   chatModel: DEFAULT_MODEL,
   voiceOn: false, // optional, and off until you turn it on
-  voiceHotkey: DEFAULT_HOTKEY,
   whisperPath: '', // empty means: look in the usual places
   whisperModel: '',
 });
@@ -47,7 +45,6 @@ function sanitize(raw) {
     speed: pick('speed', has(SPEEDS)),
     chatOn: pick('chatOn', flag),
     voiceOn: pick('voiceOn', flag),
-    voiceHotkey: pick('voiceHotkey', isValidAccelerator),
     whisperPath: pick('whisperPath', filePath),
     whisperModel: pick('whisperModel', filePath),
     chatModel: pick('chatModel', (v) => typeof v === 'string' && MODEL_PATTERN.test(v)),

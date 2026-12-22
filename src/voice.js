@@ -1,36 +1,21 @@
 'use strict';
-// Pure voice logic: states, hotkey rules, transcript clean-up, and setup steps.
+// Pure voice logic: states, transcript clean-up, and setup steps.
 const nodePath = require('node:path');
 
-const DEFAULT_HOTKEY = 'CommandOrControl+Alt+B';
-const HOTKEY_CHOICES = ['CommandOrControl+Alt+B', 'CommandOrControl+Shift+Space', 'CommandOrControl+Alt+Space', 'F9'];
 const MAX_RECORD_MS = 20000;
-const MIN_AUDIO_BYTES = 44 + 16000 * 2 * 0.4; // under 0.4 s is a stray key press
+const MIN_AUDIO_BYTES = 44 + 16000 * 2 * 0.4; // under 0.4 s is a stray click
 const MODEL_FILE = 'ggml-base.en.bin';
 const MODEL_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_FILE}`;
 
-const MODIFIERS = ['Command', 'Cmd', 'Control', 'Ctrl', 'CommandOrControl', 'CmdOrCtrl', 'Alt', 'Option', 'Shift', 'Super'];
-const KEY = /^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown)$/;
-
-/** An Electron accelerator such as "CommandOrControl+Alt+B". A lone F-key is allowed. */
-function isValidAccelerator(text) {
-  if (typeof text !== 'string' || text.length > 60) return false;
-  const parts = text.split('+');
-  const key = parts.pop();
-  if (!KEY.test(key)) return false;
-  if (parts.length === 0) return /^F\d/.test(key); // a plain letter would break typing
-  return parts.every((p) => MODIFIERS.includes(p)) && new Set(parts).size === parts.length;
-}
-
 /**
  * idle -> recording -> processing -> speaking -> idle.
- * The hotkey starts, ends or cancels whatever is going on.
+ * One click on the buddy ("toggle") starts, ends or cancels whatever is going on.
  */
 const NEXT = {
-  idle: { hotkey: 'recording' },
-  recording: { hotkey: 'processing', timeout: 'processing', cancel: 'idle', failed: 'idle' },
-  processing: { hotkey: 'idle', cancel: 'idle', failed: 'idle', replied: 'speaking' },
-  speaking: { hotkey: 'recording', cancel: 'idle', spoken: 'idle' },
+  idle: { toggle: 'recording' },
+  recording: { toggle: 'processing', timeout: 'processing', cancel: 'idle', failed: 'idle' },
+  processing: { toggle: 'idle', cancel: 'idle', failed: 'idle', replied: 'speaking' },
+  speaking: { toggle: 'recording', cancel: 'idle', spoken: 'idle' },
 };
 
 function nextVoice(state, event) {
@@ -129,12 +114,12 @@ function setupSteps(gaps, { platform, dataDir, chatModel, installed = [] }) {
     steps.push(`Download the chat model once (a large download): ollama pull ${chatModel}`
       + (installed.length ? `. Or type one you already have (${installed.join(', ')}) into the Model box of the chat window.` : ''));
   }
-  steps.push('Then press the voice hotkey and talk.');
+  steps.push('Then double-click your buddy, talk, and click it once when you are done.');
   return { title: 'Voice needs a few things first', steps };
 }
 
 module.exports = {
-  DEFAULT_HOTKEY, HOTKEY_CHOICES, MAX_RECORD_MS, MIN_AUDIO_BYTES, MODEL_FILE, MODEL_URL,
-  QUIET_RMS, audioLevel, isValidAccelerator, nextVoice, cleanTranscript, speechText, whisperArgs,
+  MAX_RECORD_MS, MIN_AUDIO_BYTES, MODEL_FILE, MODEL_URL,
+  QUIET_RMS, audioLevel, nextVoice, cleanTranscript, speechText, whisperArgs,
   whisperCandidates, modelCandidates, setupSteps,
 };
