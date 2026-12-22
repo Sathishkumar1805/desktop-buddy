@@ -1,7 +1,7 @@
 {
   "name": "desktop-buddy",
   "productName": "Desktop Buddy",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "A desktop buddy for macOS and Windows",
   "author": "Desktop Buddy",
   "private": true,
