@@ -1,8 +1,29 @@
 'use strict';
-// The only network code in the app, and it only ever talks to Ollama on this computer.
+// The only network code in the app. It talks to Ollama: on this computer by default,
+// or at an address you choose (then your chats are sent to that machine).
 const { createLineParser, hasModel } = require('./chat');
 
 const BASE_URL = 'http://localhost:11434';
+/** A web address for Ollama, reduced to scheme, host and port; null if it is not usable. */
+function normalizeUrl(text) {
+  if (typeof text !== 'string' || text.length > 200) return null;
+  let url;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text.trim()) ? text.trim() : `http://${text.trim()}`);
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || !url.hostname) return null;
+  return url.origin;
+}
+
+/** True when Ollama is on this same computer. */
+function isLocalUrl(text) {
+  const url = normalizeUrl(text);
+  if (!url) return false;
+  return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+}
+
 const IDLE_MS = 120000; // give up if Ollama sends nothing for this long (a big model may need time to load)
 
 class OllamaError extends Error {
@@ -106,4 +127,4 @@ async function chat({ baseUrl = BASE_URL, model, messages, signal, onText = () =
   }
 }
 
-module.exports = { BASE_URL, OllamaError, listModels, checkReady, chat };
+module.exports = { BASE_URL, normalizeUrl, isLocalUrl, OllamaError, listModels, checkReady, chat };

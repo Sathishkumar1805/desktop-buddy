@@ -22,11 +22,11 @@ test('gestures fade in and out', () => {
 });
 
 test('every tray hero has its own wave and quirk', () => {
-  assert.deepEqual(Object.keys(MOVES), HEROES.map((h) => h.id));
+  assert.deepEqual(Object.keys(MOVES), HEROES.ORIGINALS.map((h) => h.id));
   for (const name of ['wave', 'quirk']) {
-    const looks = HEROES.map((h) => JSON.stringify(
+    const looks = HEROES.ORIGINALS.map((h) => JSON.stringify(
       applyGesture(pose(1000), h.id, { name, p: 0.3 })));
-    assert.equal(new Set(looks).size, HEROES.length, `${name}s should differ`);
+    assert.equal(new Set(looks).size, HEROES.ORIGINALS.length, `${name}s should differ`);
   }
 });
 

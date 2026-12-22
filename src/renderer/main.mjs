@@ -10,7 +10,8 @@ import { createBramble } from './heroes/bramble.mjs';
 import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
 import { dance, dangle, doze, listen, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
-import { applyGesture } from './moves.mjs';
+import { applyDance, applyGesture } from './moves.mjs';
+import { tint } from './tint.mjs';
 
 const W = 160; // the camera's shape; the window may be any size with this ratio
 const H = 180;
@@ -92,13 +93,19 @@ function drift(now, k) {
 }
 
 /** Swap to a hero. */
-function show(id) {
+function makeHero(spec) {
+  const made = BUILDERS[spec.base || spec.id]();
+  tint(made.root, { hue: spec.hue || 0, sat: spec.sat ?? 1, light: spec.light ?? 1 });
+  return made;
+}
+
+function show(spec) {
   if (hero) scene.remove(hero.root);
-  heroId = id;
-  hero = built[id] ??= BUILDERS[id]();
+  heroId = spec.base || spec.id; // the moves belong to the character it is built from
+  hero = built[spec.id] ??= makeHero(spec);
   scene.add(hero.root);
 }
-show('comet');
+show({ id: 'comet' });
 
 let motion = { state: 'idle', waveAt: 0, moving: false, facing: -1 };
 let sleepiness = 0;
@@ -148,7 +155,7 @@ function frame() {
   listened = ease(listened, listening ? 1 : 0, dt, 150);
   p = listen(p, listened);
   danced = ease(danced, dancing && !listening ? 1 : 0, dt, 180);
-  p = dance(p, danced);
+  p = applyDance(dance(p, danced), heroId, danced);
   p.squash = squash(now - landedAt);
   applyPose(hero, p);
   drift(now, sleepiness);
@@ -196,7 +203,7 @@ window.desktopBuddy.onDancing((on) => { dancing = on; update(); });
 window.desktopBuddy.onListening((on) => { listening = on; update(); });
 window.desktopBuddy.onPaused((next) => { paused = next; update(); });
 window.addEventListener('resize', () => { resize(); update(); });
-window.desktopBuddy.onHero((id) => { show(id); update(); });
+window.desktopBuddy.onHero((spec) => { show(spec); update(); });
 window.desktopBuddy.onVisible((next) => { visible = next; update(); });
 document.addEventListener('visibilitychange', update);
 resize();

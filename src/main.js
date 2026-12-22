@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {
   app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, powerMonitor, screen,
-  session, systemPreferences,
+  session, shell, systemPreferences,
 } = require('electron');
 const HEROES = require('./heroes');
 const reminders = require('./reminders');
@@ -12,6 +12,10 @@ const chat = require('./chat');
 const ollama = require('./ollama');
 const voice = require('./voice');
 const speech = require('./speech');
+const moods = require('./moods');
+const focus = require('./focus');
+const commands = require('./commands');
+const downloads = require('./downloads');
 const { bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
 const { startDrag, dragTo, isDoubleClick } = require('./drag');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
@@ -53,11 +57,24 @@ let voiceAbort = null; // cancels transcribing
 let speaker = null; // the system voice, while it talks
 let sample = null; // a short try-out of a voice from the menu
 let voices = []; // installed speaking voices, listed at start-up
+let moodState = moods.createMoods(Date.now());
+let lastMenuAt = 0;
+let focusTimer = null; // the focus timer, while it runs
+let notes = []; // the list "add milk to my list" builds, kept on this computer
+let downloadWatcher = null;
+const seenDownloads = new Set();
+let promptWin = null; // the small box that asks for the Ollama address
 let menuDance = false; // the Dance menu item is running
 let danceTimer = null;
 const DANCE_MS = 12000;
 
-const heroName = () => HEROES.find((h) => h.id === prefs.hero).name;
+let heroList = [...HEROES]; // the built-in heroes, plus any from the heroes folder
+const heroById = (id) => heroList.find((h) => h.id === id) || heroList[0];
+const heroName = () => heroById(prefs.hero).name;
+const heroSpec = (id) => {
+  const h = heroById(id);
+  return { id: h.id, base: h.base || h.id, hue: h.hue || 0, sat: h.sat ?? 1, light: h.light ?? 1 };
+};
 const sizeFor = (name) => ({
   width: Math.round(BASE_SIZE.width * settings.SIZES[name]),
   height: Math.round(BASE_SIZE.height * settings.SIZES[name]),
@@ -168,6 +185,249 @@ function restartReminders() {
   schedule = reminders.setMinutes(schedule, Date.now(), minutes);
 }
 
+/** ---- Extras: hellos, focus timer, notes, saved chats, downloads ---- */
+
+const dataFile = (name) => path.join(app.getPath('userData'), name);
+
+function readJson(name, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(dataFile(name), 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(name, value) {
+  try {
+    fs.writeFileSync(dataFile(name), JSON.stringify(value), { mode: 0o600 });
+  } catch (error) {
+    console.error('Could not save', name, error.message);
+  }
+}
+
+const textList = (value, max) => (Array.isArray(value)
+  ? value.filter((x) => typeof x === 'string').slice(-max) : []);
+
+function loadSaved() {
+  notes = textList(readJson('notes.json', []), commands.MAX_LIST);
+  if (prefs.saveChats) {
+    const saved = readJson('chat-history.json', []);
+    history = Array.isArray(saved)
+      ? saved.filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').slice(-8)
+      : [];
+  }
+}
+
+/** Wave and say something, to draw the eye. */
+function nudge(text, ms = 9000) {
+  state = requestWave(state, Date.now());
+  poke();
+  say(text, ms);
+}
+
+/** Dance for a moment, with a message. */
+function celebrate(text, ms = 6000) {
+  nudge(text, 9000);
+  setDance(true, ms);
+}
+
+function checkExtras() {
+  if (prefs.paused) return;
+  const now = Date.now();
+  if (focusTimer && now - lastMenuAt > 60000) { lastMenuAt = now; buildTrayMenu(); } // keep "minutes left" fresh
+  const blocked = !win || !win.isVisible() || Boolean(drag);
+  if (prefs.moodsOn) {
+    const result = moods.check(moodState, { now, idleS: powerMonitor.getSystemIdleTime(), blocked });
+    moodState = result.moods;
+    if (result.due) nudge(moods.MESSAGES[result.due]);
+  }
+  if (focusTimer && !blocked) {
+    const result = focus.tick(focusTimer, now);
+    focusTimer = result.timer;
+    if (result.event) {
+      const choice = focus.find(focusTimer.id);
+      const minutes = result.event === 'break' ? choice.breakMin : choice.workMin;
+      const text = focus.MESSAGES[result.event](minutes);
+      if (result.event === 'break') celebrate(text, 8000); else nudge(text, 10000);
+      buildTrayMenu();
+    }
+  }
+}
+
+function startFocus(id) {
+  focusTimer = focus.start(id, Date.now());
+  if (!focusTimer) return;
+  nudge(focus.MESSAGES.start(focus.find(id).workMin), 8000);
+  buildTrayMenu();
+}
+
+function stopFocus() {
+  focusTimer = null;
+  buildTrayMenu();
+}
+
+function firstRunHello() {
+  if (prefs.welcomed) return;
+  choose({ welcomed: true });
+  const where = process.platform === 'darwin' ? 'the comet icon, top right' : 'the comet icon by the clock';
+  setTimeout(() => nudge(`Hi! I'm ${heroName()}. Click to wave, drag me anywhere. My menu: ${where}.`, 15000), 3500);
+}
+
+/** Timers set by "remind me in 10 minutes". They live in memory, so quitting clears them. */
+const timers = new Set();
+
+function startTimer(ms, label) {
+  const timer = setTimeout(() => {
+    timers.delete(timer);
+    const text = label ? `Time's up: ${label}` : "Time's up!";
+    celebrate(text, 6000);
+    if (prefs.voiceOn) speech.speak(text, { voice: chosenVoice() });
+  }, ms);
+  timers.add(timer);
+}
+
+/** Do a note or timer command. Returns what the buddy says back. */
+function runCommand(command) {
+  if (command.type === 'timer') {
+    startTimer(command.ms, command.label);
+    return `Okay! I will remind you in ${commands.describe(command.ms)}${command.label ? ` to ${command.label}` : ''}.`;
+  }
+  if (command.type === 'note') {
+    notes = commands.addNote(notes, command.text);
+    writeJson('notes.json', notes);
+    return `Added ${command.text} to your list.`;
+  }
+  if (command.type === 'clear') {
+    notes = [];
+    writeJson('notes.json', notes);
+    return 'Cleared your list.';
+  }
+  return commands.readList(notes);
+}
+
+function saveHistory() {
+  if (prefs.saveChats) writeJson('chat-history.json', history);
+}
+
+function setSaveChats(on) {
+  choose({ saveChats: on });
+  if (on) {
+    saveHistory();
+  } else {
+    fs.rmSync(dataFile('chat-history.json'), { force: true });
+  }
+}
+
+function forgetChats() {
+  history = [];
+  fs.rmSync(dataFile('chat-history.json'), { force: true });
+}
+
+function stopDownloadWatch() {
+  if (downloadWatcher) downloadWatcher.close();
+  downloadWatcher = null;
+}
+
+function startDownloadWatch() {
+  stopDownloadWatch();
+  if (!prefs.celebrateDownloads) return;
+  const dir = app.getPath('downloads');
+  try {
+    downloadWatcher = fs.watch(dir, (event, name) => {
+      if (event === 'rename' && name) checkDownload(dir, String(name));
+    });
+    downloadWatcher.on('error', stopDownloadWatch);
+  } catch (error) {
+    console.error('Cannot watch Downloads:', error.message);
+    downloadWatcher = null;
+  }
+}
+
+function checkDownload(dir, name) {
+  if (!downloads.looksFinished(name) || seenDownloads.has(name)) return;
+  const file = path.join(dir, name);
+  const size = () => {
+    try { return fs.statSync(file).size; } catch { return -1; }
+  };
+  const before = size();
+  setTimeout(() => {
+    if (!downloads.shouldCelebrate(seenDownloads, name, before, size())) return;
+    seenDownloads.add(name);
+    celebrate(`Download finished: ${name.slice(0, 40)}`);
+  }, 2000);
+}
+
+function setCelebrateDownloads(on) {
+  choose({ celebrateDownloads: on });
+  startDownloadWatch();
+}
+
+/** Ask where Ollama runs, in a small box of our own (Electron has no text prompt). */
+function askOllamaAddress() {
+  if (promptWin) {
+    promptWin.focus();
+    return;
+  }
+  const release = holdBuddyDown();
+  promptWin = new BrowserWindow({
+    width: 440, height: 230, title: 'Ollama address', resizable: false, minimizable: false,
+    maximizable: false, fullscreenable: false, alwaysOnTop: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  promptWin.setMenu(null);
+  promptWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  promptWin.webContents.on('will-navigate', (event) => event.preventDefault());
+  promptWin.on('closed', () => { promptWin = null; release(); });
+  promptWin.loadFile(path.join(__dirname, 'prompt.html'));
+  promptWin.webContents.once('did-finish-load', () => {
+    promptWin.webContents.send('prompt:open', { current: prefs.ollamaUrl, isLocal: ollama.isLocalUrl(prefs.ollamaUrl) });
+  });
+}
+
+async function saveOllamaAddress(value) {
+  const url = value === '' ? ollama.BASE_URL : ollama.normalizeUrl(value);
+  if (!url) {
+    promptWin.webContents.send('prompt:error', 'That does not look like a web address. Try http://192.168.1.20:11434');
+    return;
+  }
+  if (!ollama.isLocalUrl(url)) {
+    const { response } = await showBox({
+      type: 'warning', title: 'Desktop Buddy chat', buttons: ['Use this address', 'Cancel'], defaultId: 1,
+      message: 'Your chats will leave this computer',
+      detail: `Messages you type or say will be sent to ${url}. Only use an Ollama you trust.`,
+    });
+    if (response !== 0 || !promptWin) return;
+  }
+  history = [];
+  choose({ ollamaUrl: url });
+  promptWin.close();
+}
+
+/** Help for getting nicer speaking voices, which the system downloads. */
+async function niceVoicesHelp() {
+  const mac = process.platform === 'darwin';
+  const { response } = await showBox({
+    type: 'info', title: 'Desktop Buddy voice', buttons: ['Open settings', 'Not now'], defaultId: 0,
+    message: 'Get a nicer voice',
+    detail: mac
+      ? '1. In Accessibility, open Spoken Content, then System Voice, then Manage Voices.\n'
+        + '2. Download an Enhanced or Premium voice (for example Ava or Zoe).\n'
+        + '3. Come back to Voice > Speaking voice and choose it. If it is not listed, pick Refresh voice list.'
+      : '1. In Speech settings, choose Add voices and install one.\n'
+        + '2. Come back to Voice > Speaking voice and choose it. If it is not listed, pick Refresh voice list.',
+  });
+  if (response === 0) {
+    shell.openExternal(mac ? 'x-apple.systempreferences:com.apple.Accessibility-Settings.extension' : 'ms-settings:speech')
+      .catch(() => {});
+  }
+}
+
+function refreshVoices() {
+  speech.listVoices().then((list) => { voices = list; buildTrayMenu(); });
+}
+
 /** ---- Local chat (optional) ---- */
 
 function cancelChat() {
@@ -197,14 +457,24 @@ function floatBuddyAt(level) {
     if (w && !w.isDestroyed()) w.setAlwaysOnTop(true, level);
   }
 }
-async function showBox(options) {
+/** Drop the buddy below boxes until the returned function is called. */
+function holdBuddyDown() {
   boxesOpen += 1;
   floatBuddyAt('floating');
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    boxesOpen -= 1;
+    if (boxesOpen === 0) floatBuddyAt('screen-saver');
+  };
+}
+async function showBox(options) {
+  const release = holdBuddyDown();
   try {
     return await dialog.showMessageBox(options);
   } finally {
-    boxesOpen -= 1;
-    if (boxesOpen === 0) floatBuddyAt('screen-saver');
+    release();
   }
 }
 
@@ -224,7 +494,7 @@ async function showSetup(kind, installed) {
 }
 
 async function chatBoxInfo() {
-  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  const status = await ollama.checkReady(prefs.ollamaUrl, prefs.chatModel);
   if (!chat.canOpenChatBox(status)) {
     showSetup(status.kind, status.installed);
     return null;
@@ -283,17 +553,25 @@ async function openChat() {
 /** Send a message and stream the reply into the bubble. Resolves with the reply, or null. */
 async function askBuddy(text) {
   cancelChat();
+  const command = commands.parseCommand(text);
+  if (command) { // a note or timer: no need to ask the model
+    const done = runCommand(command);
+    say(chat.fitReply(done), chat.replyHoldMs(done));
+    return done;
+  }
   const run = new AbortController();
   chatAbort = run;
   say('…', null); // shown while a big model loads
   try {
     const reply = await ollama.chat({
+      baseUrl: prefs.ollamaUrl,
       model: prefs.chatModel,
       messages: chat.buildMessages(heroName(), history, text),
       signal: run.signal,
       onText: (so_far) => say(chat.fitReply(so_far), null),
     });
     history = chat.remember(history, text, reply);
+    saveHistory();
     const shown = chat.fitReply(reply) || '…';
     say(shown, chat.replyHoldMs(shown));
     return reply;
@@ -301,7 +579,7 @@ async function askBuddy(text) {
     if (run.signal.aborted) return null;
     hush();
     if (error.kind === 'not-running' || error.kind === 'missing-model') {
-      const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel).catch(() => ({ installed: [] }));
+      const status = await ollama.checkReady(prefs.ollamaUrl, prefs.chatModel).catch(() => ({ installed: [] }));
       showSetup(error.kind, status.installed);
     } else {
       say("Hmm, I couldn't think of an answer. Try again?", 8000);
@@ -339,7 +617,7 @@ async function voiceGaps({ askMic = false } = {}) {
   let installed = [];
   if (!findWhisper()) gaps.push('whisper');
   if (!findModel()) gaps.push('model');
-  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  const status = await ollama.checkReady(prefs.ollamaUrl, prefs.chatModel);
   if (!status.ok) {
     gaps.push(status.kind === 'not-running' ? 'ollama-off' : 'ollama-model');
     installed = status.installed;
@@ -384,12 +662,12 @@ function sendDancing() {
   if (win) win.webContents.send('buddy:dancing', !prefs.paused && (menuDance || voiceState === 'speaking'));
 }
 
-function setDance(on) {
+function setDance(on, ms = DANCE_MS) {
   clearTimeout(danceTimer);
   menuDance = on && !prefs.paused;
   if (menuDance) {
     wake();
-    danceTimer = setTimeout(() => setDance(false), DANCE_MS);
+    danceTimer = setTimeout(() => setDance(false), ms);
   }
   sendDancing();
   if (tray) buildTrayMenu();
@@ -546,7 +824,7 @@ async function setChat(on) {
     history = [];
     return;
   }
-  const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+  const status = await ollama.checkReady(prefs.ollamaUrl, prefs.chatModel);
   if (!status.ok) showSetup(status.kind, status.installed);
 }
 
@@ -684,7 +962,7 @@ function poke() {
 
 function setHero(id) {
   choose({ hero: id });
-  win.webContents.send('buddy:hero', id);
+  win.webContents.send('buddy:hero', heroSpec(id));
   wake();
 }
 
@@ -805,14 +1083,67 @@ function setVisible(visible) {
   buildTrayMenu();
 }
 
+const heroItem = (h) => ({
+  label: h.name, type: 'radio', checked: h.id === prefs.hero, click: () => setHero(h.id),
+});
+
+const HERO_FOLDER_NOTE = `Add a hero by saving a small file here, for example rusty.json:
+
+{ "name": "Rusty", "base": "pixel", "hue": 40, "saturation": 1.1, "lightness": 1 }
+
+base:       comet, fern, pixel, tide, ember, bolt, nova, bramble or zip
+hue:        -180 to 180, how far to turn its colours around the colour wheel
+saturation: 0.3 to 1.6 (1 keeps it)   lightness: 0.6 to 1.4 (1 keeps it)
+
+Then choose "Reload heroes" under More heroes in the menu.
+Skin, whites and dark outlines keep their colours.
+`;
+
+/** Read heroes from the heroes folder. A damaged file is skipped. */
+function loadCustomHeroes() {
+  const dir = dataFile('heroes');
+  const found = [];
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const note = path.join(dir, 'README.txt');
+    if (!fs.existsSync(note)) fs.writeFileSync(note, HERO_FOLDER_NOTE);
+    for (const name of fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith('.json')).slice(0, 30)) {
+      try {
+        const hero = HEROES.customHero(name, JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+        if (hero && !found.some((h) => h.id === hero.id)) found.push(hero);
+      } catch {
+        // skip a file that is not valid JSON
+      }
+    }
+  } catch (error) {
+    console.error('Cannot read the heroes folder:', error.message);
+  }
+  heroList = [...HEROES, ...found];
+  if (!heroList.some((h) => h.id === prefs.hero)) choose({ hero: HEROES[0].id });
+  if (win) win.webContents.send('buddy:hero', heroSpec(prefs.hero));
+}
+
+function openHeroesFolder() {
+  loadCustomHeroes();
+  shell.openPath(dataFile('heroes')).catch(() => {});
+}
+
 function buildTrayMenu() {
   const visible = Boolean(win && win.isVisible());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Desktop Buddy', enabled: false },
     { type: 'separator' },
-    ...HEROES.map((h) => ({
-      label: h.name, type: 'radio', checked: h.id === prefs.hero, click: () => setHero(h.id),
-    })),
+    ...HEROES.ORIGINALS.map(heroItem),
+    {
+      label: 'More heroes',
+      submenu: [
+        ...HEROES.RECOLOURS.map(heroItem),
+        ...(heroList.some((h) => h.custom) ? [{ type: 'separator' }, ...heroList.filter((h) => h.custom).map(heroItem)] : []),
+        { type: 'separator' },
+        { label: 'Open the heroes folder (add your own)…', click: openHeroesFolder },
+        { label: 'Reload heroes', click: () => { loadCustomHeroes(); buildTrayMenu(); } },
+      ],
+    },
     { type: 'separator' },
     { label: 'Stay put', type: 'radio', checked: !prefs.follow, click: () => setFollow(false) },
     { label: 'Follow cursor', type: 'radio', checked: prefs.follow, click: () => setFollow(true) },
@@ -848,14 +1179,37 @@ function buildTrayMenu() {
     },
     { type: 'separator' },
     {
+      label: focusTimer ? `Focus timer (${focusTimer.phase === 'work' ? 'working' : 'break'}, ${focus.minutesLeft(focusTimer, Date.now())} min left)` : 'Focus timer',
+      submenu: focusTimer
+        ? [{ label: 'Stop the focus timer', click: stopFocus }]
+        : focus.CHOICES.map((c) => ({ label: `Start: ${c.label}`, click: () => startFocus(c.id) })),
+    },
+    {
+      label: 'Extras',
+      submenu: [
+        { label: 'Morning hello and late-night nudges', type: 'checkbox', checked: prefs.moodsOn,
+          click: () => choose({ moodsOn: !prefs.moodsOn }) },
+        { label: 'Celebrate finished downloads (watches Downloads)', type: 'checkbox', checked: prefs.celebrateDownloads,
+          click: () => setCelebrateDownloads(!prefs.celebrateDownloads) },
+        { type: 'separator' },
+        { label: 'Say "remind me in 10 minutes to…", "add milk to my list" or "what\'s on my list"', enabled: false },
+        { label: 'Clear my list', enabled: notes.length > 0, click: () => runCommand({ type: 'clear' }) },
+      ],
+    },
+    {
       label: 'Chat (local, uses Ollama)',
       submenu: [
         { label: 'Chat on', type: 'checkbox', checked: prefs.chatOn, click: () => setChat(!prefs.chatOn) },
         { label: `Model: ${prefs.chatModel}`, enabled: false },
+        { label: `Ollama: ${ollama.isLocalUrl(prefs.ollamaUrl) ? 'this computer' : prefs.ollamaUrl}`, enabled: false },
+        { label: 'Change Ollama address…', click: askOllamaAddress },
+        { label: 'Remember our chats (saved on this computer)', type: 'checkbox', checked: prefs.saveChats,
+          click: () => setSaveChats(!prefs.saveChats) },
+        { label: 'Forget our chats', click: forgetChats },
         { label: 'Double-click your buddy to type (when Voice is off)', enabled: false },
         { type: 'separator' },
         { label: 'Setup help…', click: async () => {
-          const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
+          const status = await ollama.checkReady(prefs.ollamaUrl, prefs.chatModel);
           if (!status.ok) {
             showSetup(status.kind, status.installed);
             return;
@@ -872,6 +1226,8 @@ function buildTrayMenu() {
       submenu: [
         { label: 'Voice on', type: 'checkbox', checked: prefs.voiceOn, click: () => setVoice(!prefs.voiceOn) },
         { label: 'Speaking voice', submenu: voiceMenu() },
+        { label: 'Get nicer voices…', click: niceVoicesHelp },
+        { label: 'Refresh voice list', click: refreshVoices },
         { label: 'Double-click your buddy, talk, click once to finish', enabled: false },
         { type: 'separator' },
         { label: 'Setup help…', click: async () => {
@@ -916,10 +1272,11 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (process.platform === 'darwin') app.dock.hide();
     ipcMain.on('buddy:ready', () => {
-      win.webContents.send('buddy:hero', prefs.hero);
+      win.webContents.send('buddy:hero', heroSpec(prefs.hero));
       win.webContents.send('buddy:paused', prefs.paused);
       sendDancing();
       wake();
+      firstRunHello();
     });
     // Only our own page may report hits and presses.
     const own = (fn) => (event, ...args) => { if (win && event.sender === win.webContents) fn(...args); };
@@ -941,6 +1298,11 @@ if (!app.requestSingleInstanceLock()) {
       showVoiceSetup(['mic-denied'], []);
     }));
     ipcMain.on('rec:audio', recOnly((wav) => handleAudio(wav)));
+    ipcMain.on('prompt:submit', (event, value) => {
+      if (!promptWin || event.sender !== promptWin.webContents) return;
+      if (value === null) promptWin.close();
+      else if (typeof value === 'string') saveOllamaAddress(value.slice(0, 200));
+    });
     ipcMain.on('chat:close', chatOnly(closeChatBox));
     ipcMain.on('chat:send', chatOnly((text) => {
       if (typeof text !== 'string' || !text.trim()) return;
@@ -970,6 +1332,10 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     speech.listVoices().then((list) => { voices = list; buildTrayMenu(); });
     setInterval(checkReminders, 1000);
+    setInterval(checkExtras, 5000);
+    loadSaved();
+    loadCustomHeroes();
+    startDownloadWatch();
     win.once('show', buildTrayMenu);
     // Re-park (or resume) when monitors, scaling or the Dock change.
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {

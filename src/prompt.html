@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+  <title>Ollama address</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 0; padding: 18px; background: #f4f1fa; color: #241338; }
+    h1 { font-size: 15px; margin: 0 0 6px; }
+    p { margin: 0 0 10px; color: #5b4a78; line-height: 1.35; }
+    input { width: 100%; box-sizing: border-box; padding: 8px; font: inherit; border: 1px solid #b9a2ff; border-radius: 6px; }
+    #error { color: #b3261e; min-height: 18px; margin: 6px 0; }
+    .row { display: flex; gap: 8px; justify-content: flex-end; }
+    button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #b9a2ff; background: #fff; }
+    button.primary { background: #6a4bd8; color: #fff; border-color: #6a4bd8; }
+  </style>
+</head>
+<body>
+  <h1>Where is Ollama?</h1>
+  <p>Leave it empty to use this computer. Or type an address such as <b>http://192.168.1.20:11434</b>.</p>
+  <form id="form">
+    <input id="address" spellcheck="false" autocomplete="off">
+    <div id="error"></div>
+    <div class="row">
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+  <script src="prompt.js"></script>
+</body>
+</html>

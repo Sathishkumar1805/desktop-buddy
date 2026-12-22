@@ -5,6 +5,7 @@ const path = require('node:path');
 const HEROES = require('./heroes');
 const { INTERVALS_MIN, DEFAULT_MIN } = require('./reminders');
 const { DEFAULT_MODEL, MODEL_PATTERN } = require('./chat');
+const { BASE_URL, normalizeUrl } = require('./ollama');
 
 const SIZES = { small: 0.75, medium: 1, large: 1.35 };
 const SPEEDS = { slow: 0.5, normal: 1, fast: 2 };
@@ -20,6 +21,11 @@ const DEFAULTS = Object.freeze({
   speed: 'normal',
   chatOn: false, // optional, and off until you turn it on
   chatModel: DEFAULT_MODEL,
+  ollamaUrl: BASE_URL, // where Ollama runs; this computer unless you say otherwise
+  welcomed: false, // the first-run hello has been shown
+  moodsOn: true, // morning hello, late-night and long-work nudges
+  celebrateDownloads: false, // opt-in: watch the Downloads folder
+  saveChats: false, // opt-in: keep conversations on this computer
   voiceOn: false, // optional, and off until you turn it on
   voice: '', // the speaking voice; empty means the default robot voice
   whisperPath: '', // empty means: look in the usual places
@@ -35,7 +41,7 @@ function sanitize(raw) {
   const filePath = (v) => typeof v === 'string' && v.length < 500 && (v === '' || path.isAbsolute(v) || path.win32.isAbsolute(v));
   const { anchor } = value;
   return {
-    hero: pick('hero', (v) => HEROES.some((h) => h.id === v)),
+    hero: pick('hero', (v) => HEROES.some((h) => h.id === v) || (typeof v === 'string' && /^custom-[a-z0-9-]{1,40}$/.test(v))),
     follow: pick('follow', flag),
     anchor: Number.isFinite(anchor?.x) && Number.isFinite(anchor?.y)
       ? { x: anchor.x, y: anchor.y } : null,
@@ -49,6 +55,11 @@ function sanitize(raw) {
     voice: pick('voice', (v) => typeof v === 'string' && v.length <= 80 && /^[\p{L}\p{N} .()'-]*$/u.test(v)),
     whisperPath: pick('whisperPath', filePath),
     whisperModel: pick('whisperModel', filePath),
+    ollamaUrl: pick('ollamaUrl', (v) => normalizeUrl(v) === v),
+    welcomed: pick('welcomed', flag),
+    moodsOn: pick('moodsOn', flag),
+    celebrateDownloads: pick('celebrateDownloads', flag),
+    saveChats: pick('saveChats', flag),
     chatModel: pick('chatModel', (v) => typeof v === 'string' && MODEL_PATTERN.test(v)),
   };
 }

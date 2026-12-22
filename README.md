@@ -2,7 +2,7 @@
 
 A small 3D hero that lives on your desktop, for **macOS** and **Windows**. It stands
 just above your Dock or taskbar, waves when you click it, reminds you to stretch and
-drink water, and can follow your cursor. Everything runs on your computer: there are
+drink water, and can follow your cursor. Everything runs on your computer by default: there are
 no accounts, no cloud services and no tracking.
 
 Pick your hero from the menu:
@@ -17,7 +17,17 @@ Pick your hero from the menu:
 - **Bramble**, a gentle knight with a wooden door for a shield
 - **Zip**, a gecko courier
 
-Each one waves when it arrives and has its own idle habit.
+Each one waves when it arrives and has its own idle habit and its own dance.
+
+**More heroes** (in the menu): **Maple**, **Frost** and **Dusk** are recoloured
+Fern, Ember and Zip. You can also make your own: choose **More heroes > Open the
+heroes folder** and save a small file such as `rusty.json`:
+
+    { "name": "Rusty", "base": "pixel", "hue": 40, "saturation": 1.1, "lightness": 1 }
+
+`base` is one of the nine heroes above, `hue` turns its colours around the colour
+wheel (-180 to 180), and `saturation` and `lightness` are 0.3 to 1.6 and 0.6 to
+1.4. Then choose **Reload heroes**. Skin, whites and dark outlines keep their colours.
 
 ## Install
 
@@ -93,6 +103,8 @@ Optional: for a quick check that a download is intact, compare it with
 |---|---|
 | Hero names | Switch hero. It waves hello. |
 | **Stay put** / **Follow cursor** | Stay put: your hero stays where you drop it. Follow cursor: it flies along beside the mouse, then lands when the mouse rests. You cannot grab it while it is following, so switch back to Stay put first. |
+| **Focus timer** | Work and break rounds (25/5, 50/10 or 15/3). Your hero says when to start, dances when the break begins and tells you when to get back to it. |
+| **Extras** | **Morning hello and late-night nudges** (on by default: a good-morning once a day, a "getting late" note after 11 p.m. and a "take a real break" after 2 hours of work). **Celebrate finished downloads** (off by default: watches your Downloads folder and dances when a file finishes; macOS may ask for permission to see Downloads). |
 | **Dance!** | Your hero dances for 12 seconds. Click it, or choose **Stop dancing**, to stop. It also dances while it speaks a reply aloud. |
 | **Pause** | Freezes your hero, stops reminders, and lets all clicks through. |
 | **Size** | Small, medium or large. |
@@ -233,6 +245,40 @@ Voice for Windows is written but has not been tried on a real Windows computer.
 whisper.cpp program or model file (for example a larger or multilingual model),
 set `whisperPath` and `whisperModel` to full paths in `settings.json`. If the
 setup box says something is missing, **Voice > Setup help...** shows it again.
+
+## Notes and timers
+
+When Chat is on (typed or by voice), a few things are handled by your hero itself,
+without asking the model, and they work even when the model is slow:
+
+- "set a timer for 5 minutes", "remind me in 10 minutes to call mum", "remind me to
+  take the pizza out in 20 minutes": your hero says so, dances and speaks up (if
+  Voice is on) when time is up. Timers live in memory, so quitting clears them.
+- "add milk to my list", "remember to buy stamps", "what's on my list", "clear my
+  list": the list is saved in `notes.json` in the app's data folder, on your
+  computer only (up to 50 items).
+
+## Remembering chats (optional)
+
+Conversations are kept in memory only, unless you turn on **Chat > Remember our
+chats**. Then the last few messages are saved in `chat-history.json` in the app's
+data folder, so your hero remembers you after a restart. **Forget our chats** deletes
+the file, and turning the option off deletes it too.
+
+## Using Ollama on another computer (optional)
+
+By default the app talks only to Ollama on this computer. Under **Chat > Change
+Ollama address...** you can point it at another machine, for example
+`http://192.168.1.20:11434` (that machine needs Ollama set to listen on the
+network). The app asks you to confirm, because **your messages then leave this
+computer** and go to that address. Leave the box empty to go back to this computer.
+
+## Voices
+
+Pick the speaking voice under **Voice > Speaking voice**. **Get nicer voices...** opens
+your system settings, where you can download an Enhanced or Premium voice (on a Mac,
+Accessibility > Spoken Content). Choose **Refresh voice list** afterwards and the new voice
+appears under Natural voices.
 
 ## Run from source
 

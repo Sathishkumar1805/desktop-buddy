@@ -71,13 +71,14 @@ test('the voice list is read, with repeats removed and voices sorted into groups
     'Zarvox              en_US    # Hello! My name is Zarvox.',
     'Tara                en_IN    # Hello! My name is Tara.',
     'Amelie              fr_CA    # Bonjour!',
+    'Ava (Premium)       en_US    # Hello! My name is Ava.',
     'not a voice line',
   ].join('\n');
   const voices = parseVoices(text);
-  assert.deepEqual(voices.map((v) => v.name), ['Albert', 'Daniel (English (UK))', 'Zarvox', 'Tara', 'Amelie']);
+  assert.deepEqual(voices.map((v) => v.name), ['Albert', 'Daniel (English (UK))', 'Zarvox', 'Tara', 'Amelie', 'Ava (Premium)']);
   const { fun, natural } = groupVoices(voices);
   assert.deepEqual(fun.map((v) => v.name), ['Albert', 'Zarvox']);
-  assert.deepEqual(natural.map((v) => v.name), ['Daniel (English (UK))', 'Tara']);
+  assert.deepEqual(natural.map((v) => v.name), ['Ava (Premium)', 'Daniel (English (UK))', 'Tara'], 'nicer voices come first');
 });
 
 test('this Mac lists its voices', { skip: process.platform !== 'darwin' }, async () => {

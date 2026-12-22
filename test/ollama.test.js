@@ -94,3 +94,16 @@ test('gives up when Ollama goes quiet', async () => {
     (e) => e instanceof OllamaError && /stopped answering/.test(e.message));
   srv.close();
 });
+
+test('the Ollama address is tidied, and only web addresses are accepted', () => {
+  const { normalizeUrl, isLocalUrl } = require('../src/ollama');
+  assert.equal(normalizeUrl('http://192.168.1.20:11434/'), 'http://192.168.1.20:11434');
+  assert.equal(normalizeUrl('myserver:11434'), 'http://myserver:11434');
+  assert.equal(normalizeUrl('https://ollama.example.com/api/tags?x=1'), 'https://ollama.example.com');
+  for (const bad of ['', 'file:///etc/passwd', 'ftp://x', 'http://user:pw@host', 5, null, 'http://' + 'a'.repeat(300)]) {
+    assert.equal(normalizeUrl(bad), null, String(bad));
+  }
+  assert.ok(isLocalUrl('http://localhost:11434'));
+  assert.ok(isLocalUrl('127.0.0.1:11434'));
+  assert.ok(!isLocalUrl('http://192.168.1.20:11434'));
+});

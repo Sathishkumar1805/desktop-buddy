@@ -65,11 +65,15 @@ function parseVoices(text) {
   return voices;
 }
 
+/** Enhanced and Premium voices are the nicer ones. */
+const isNice = (name) => /\((Premium|Enhanced)\)/.test(name);
+
 /** Split voices into robot and fun ones, and natural English ones. */
 function groupVoices(voices) {
   return {
     fun: voices.filter((v) => FUN_VOICES.has(v.name)),
-    natural: voices.filter((v) => !FUN_VOICES.has(v.name) && v.locale.startsWith('en_')),
+    natural: voices.filter((v) => !FUN_VOICES.has(v.name) && v.locale.startsWith('en_'))
+      .sort((a, b) => Number(isNice(b.name)) - Number(isNice(a.name))), // downloaded Enhanced and Premium voices first
   };
 }
 

@@ -138,3 +138,77 @@ export function applyGesture(pose, heroId, gesture) {
   MOVES[heroId][gesture.name](next, gesture.p, envelope(gesture.p));
   return next;
 }
+
+// Each hero's own dance: small changes on top of the shared dance in pose.mjs.
+// `t` is time in ms, `k` fades the dance in and out.
+const beatOf = (t) => (t / 536) * Math.PI;
+
+export const DANCES = {
+  // A big twirl and a flourish of the cape.
+  comet(p, k) {
+    const b = beatOf(p.t);
+    p.yaw += Math.sin(b / 2) * 0.9 * k;
+    p.capeLift = mix(p.capeLift, 0.95, k);
+    p.capeAmp = mix(p.capeAmp, 0.2, k);
+  },
+  // Arms up, swaying like branches in the wind.
+  fern(p, k) {
+    const sway = Math.sin(beatOf(p.t) / 2);
+    p.armL = mix(p.armL, 2.3 + sway * 0.4, k);
+    p.armR = mix(p.armR, 2.3 - sway * 0.4, k);
+    p.lean += sway * 0.12 * k;
+  },
+  // Stepped, robot moves: everything snaps to notches.
+  pixel(p, k) {
+    const notch = Math.round(Math.sin(beatOf(p.t)) * 2) / 2;
+    p.armL = mix(p.armL, 1.6 + notch * 0.9, k);
+    p.armR = mix(p.armR, 1.6 - notch * 0.9, k);
+    p.headTurn = mix(p.headTurn, Math.round(Math.sin(beatOf(p.t) / 2) * 3) / 3 * 0.6, k);
+    p.lean = mix(p.lean, notch * 0.12, k);
+  },
+  // Slow and floaty, as if under water.
+  tide(p, k) {
+    const slow = Math.sin(beatOf(p.t) / 2);
+    p.bob += (0.14 + slow * 0.08) * k;
+    p.armL = mix(p.armL, 1.0 + slow * 0.7, k);
+    p.armR = mix(p.armR, 1.0 - slow * 0.7, k);
+    p.lean += slow * 0.1 * k;
+  },
+  // Quick little hops.
+  ember(p, k) {
+    p.bob += Math.abs(Math.sin(beatOf(p.t) * 2)) * 0.12 * k;
+    p.headTilt += Math.sin(beatOf(p.t)) * 0.12 * k;
+  },
+  // The thruster lifts Bolt off the ground.
+  bolt(p, k) {
+    p.bob += (0.22 + Math.abs(Math.sin(beatOf(p.t) / 2)) * 0.2) * k;
+    p.legSwing = mix(p.legSwing, 0.3 + Math.sin(beatOf(p.t) * 2) * 0.15, k);
+  },
+  // One hand tosses a star while the other points up.
+  nova(p, k) {
+    const toss = Math.sin(beatOf(p.t));
+    p.armL = mix(p.armL, 2.6, k);
+    p.armR = mix(p.armR, 1.3 + toss * 0.5, k);
+    p.headTurn = mix(p.headTurn, -toss * 0.3, k);
+  },
+  // Bashes the shield in time with the beat.
+  bramble(p, k) {
+    p.armR = mix(p.armR, -0.75 + Math.abs(Math.sin(beatOf(p.t))) * 0.6, k);
+    p.armForward = mix(p.armForward, 1.2, k);
+    p.lean += Math.sin(beatOf(p.t)) * 0.1 * k;
+  },
+  // Sticks to an invisible wall and shimmies.
+  zip(p, k) {
+    p.lean = mix(p.lean, 0.25 + Math.sin(beatOf(p.t)) * 0.1, k);
+    p.armL = mix(p.armL, 1.9, k);
+    p.headTilt += -0.2 * k;
+  },
+};
+
+/** Return `pose` with the hero's own dance moves added. */
+export function applyDance(pose, heroId, k) {
+  if (k <= 0 || !DANCES[heroId]) return pose;
+  const next = { ...pose };
+  DANCES[heroId](next, k);
+  return next;
+}

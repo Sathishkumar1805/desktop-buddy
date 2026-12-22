@@ -49,3 +49,15 @@ test('the speaking voice is a plain name, or empty for the default', () => {
   assert.equal(sanitize({ voice: 'Zarvox; rm -rf /' }).voice, '');
   assert.equal(sanitize({ voice: 5 }).voice, '');
 });
+
+test('the new choices have safe defaults and reject bad values', () => {
+  assert.equal(DEFAULTS.ollamaUrl, 'http://localhost:11434');
+  assert.equal(DEFAULTS.moodsOn, true);
+  for (const off of ['celebrateDownloads', 'saveChats', 'welcomed']) assert.equal(DEFAULTS[off], false, off);
+  assert.equal(sanitize({ ollamaUrl: 'file:///etc/passwd' }).ollamaUrl, DEFAULTS.ollamaUrl);
+  assert.equal(sanitize({ ollamaUrl: 'http://10.0.0.5:11434' }).ollamaUrl, 'http://10.0.0.5:11434');
+  assert.equal(sanitize({ ollamaUrl: 'http://10.0.0.5:11434/path' }).ollamaUrl, DEFAULTS.ollamaUrl, 'only the plain address is kept');
+  assert.equal(sanitize({ hero: 'custom-rusty' }).hero, 'custom-rusty');
+  assert.equal(sanitize({ hero: 'custom-../x' }).hero, DEFAULTS.hero);
+  assert.equal(sanitize({ saveChats: 'yes' }).saveChats, false);
+});
