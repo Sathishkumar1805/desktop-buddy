@@ -202,6 +202,12 @@ async function chatBoxInfo() {
     showSetup(status.kind, status.installed);
     return null;
   }
+  if (!status.ok) {
+    // The chosen model is missing but others are installed: switch to one of them
+    // instead of failing on the first message. The Model box can still change it.
+    history = [];
+    choose({ chatModel: chat.fallbackModel(status.installed) });
+  }
   return { hero: heroName(), model: prefs.chatModel, installed: status.installed };
 }
 

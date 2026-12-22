@@ -79,6 +79,16 @@ function canOpenChatBox(status) {
   return status.kind === 'missing-model' && Array.isArray(status.installed) && status.installed.length > 0;
 }
 
+/**
+ * Which installed model to use when the chosen one is missing: the smallest one
+ * (fastest replies), skipping slow "thinking" models if there is another choice.
+ */
+function fallbackModel(installed) {
+  const size = (name) => Number((/(\d+(?:\.\d+)?)b\b/i.exec(name) || [])[1]) || Infinity;
+  const pool = installed.filter((name) => !/(^|[-:])r1\b/i.test(name));
+  return [...(pool.length ? pool : installed)].sort((x, y) => size(x) - size(y))[0];
+}
+
 function setupSteps(kind, { model = DEFAULT_MODEL, installed = [] } = {}) {
   if (kind === 'not-running') {
     return {
@@ -106,5 +116,5 @@ function setupSteps(kind, { model = DEFAULT_MODEL, installed = [] } = {}) {
 
 module.exports = {
   DEFAULT_MODEL, MODEL_PATTERN, MAX_INPUT, MAX_REPLY_CHARS,
-  normalizeModel, hasModel, buildMessages, remember, fitReply, replyHoldMs, createLineParser, setupSteps, canOpenChatBox,
+  normalizeModel, hasModel, buildMessages, remember, fitReply, replyHoldMs, createLineParser, setupSteps, canOpenChatBox, fallbackModel,
 };

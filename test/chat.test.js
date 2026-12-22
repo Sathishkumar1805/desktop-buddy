@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   MODEL_PATTERN, DEFAULT_MODEL, hasModel, buildMessages, remember, fitReply, replyHoldMs,
-  createLineParser, setupSteps, canOpenChatBox,
+  createLineParser, setupSteps, canOpenChatBox, fallbackModel,
 } = require('../src/chat');
 
 test('the default model is the one in the spec', () => {
@@ -62,4 +62,10 @@ test('the chat box opens when the model is missing but others are installed', ()
   assert.equal(canOpenChatBox({ ok: false, kind: 'missing-model', installed: ['qwen3:14b'] }), true);
   assert.equal(canOpenChatBox({ ok: false, kind: 'missing-model', installed: [] }), false);
   assert.equal(canOpenChatBox({ ok: false, kind: 'not-running', installed: [] }), false);
+});
+
+test('fallback model is the smallest, avoids thinking models when it can', () => {
+  assert.equal(fallbackModel(['deepseek-r1:14b', 'qwen3:14b']), 'qwen3:14b');
+  assert.equal(fallbackModel(['qwen3.8:27b', 'deepseek-r1:14b', 'qwen3:14b']), 'qwen3:14b');
+  assert.equal(fallbackModel(['deepseek-r1:14b']), 'deepseek-r1:14b');
 });

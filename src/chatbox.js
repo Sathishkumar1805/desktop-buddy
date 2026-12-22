@@ -17,7 +17,10 @@ window.desktopBuddy.onChatOpen(({ hero, model: current, installed }) => {
 document.getElementById('box').addEventListener('submit', (event) => {
   event.preventDefault();
   const text = message.value.trim();
-  if (text) window.desktopBuddy.sendChat(text);
+  if (!text) return;
+  // The Model box commits on blur; make sure what is shown is what gets used.
+  if (model.value.trim()) window.desktopBuddy.setChatModel(model.value.trim());
+  window.desktopBuddy.sendChat(text);
 });
 model.addEventListener('change', () => window.desktopBuddy.setChatModel(model.value.trim()));
 document.addEventListener('keydown', (event) => {
