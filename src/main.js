@@ -181,12 +181,34 @@ function closeChatBox() {
   }
 }
 
+/**
+ * Show a message box. The buddy floats at the "screen-saver" level, above dialogs,
+ * so while a box is open the buddy and its bubble drop to a lower level; otherwise
+ * the character can sit on top of the OK button and swallow the click.
+ */
+let boxesOpen = 0;
+function floatBuddyAt(level) {
+  for (const w of [win, bubble]) {
+    if (w && !w.isDestroyed()) w.setAlwaysOnTop(true, level);
+  }
+}
+async function showBox(options) {
+  boxesOpen += 1;
+  floatBuddyAt('floating');
+  try {
+    return await dialog.showMessageBox(options);
+  } finally {
+    boxesOpen -= 1;
+    if (boxesOpen === 0) floatBuddyAt('screen-saver');
+  }
+}
+
 /** Explain what is missing, in plain steps. One box at a time. */
 async function showSetup(kind, installed) {
   if (setupShown) return;
   setupShown = true;
   const { title, steps } = chat.setupSteps(kind, { model: prefs.chatModel, installed });
-  await dialog.showMessageBox({
+  await showBox({
     type: 'info',
     title: 'Desktop Buddy chat',
     message: title,
@@ -333,7 +355,7 @@ async function showVoiceSetup(gaps, installed) {
   const { title, steps } = voice.setupSteps(gaps, {
     platform: process.platform, dataDir: dataDir(), chatModel: prefs.chatModel, installed,
   });
-  await dialog.showMessageBox({
+  await showBox({
     type: 'info',
     title: 'Desktop Buddy voice',
     message: title,
@@ -460,7 +482,7 @@ function applyHotkey() {
   globalShortcut.unregisterAll();
   if (!prefs.voiceOn) return;
   if (!globalShortcut.register(prefs.voiceHotkey, onHotkey)) {
-    dialog.showMessageBox({
+    showBox({
       type: 'warning', title: 'Desktop Buddy voice', buttons: ['OK'],
       message: `The hotkey ${prefs.voiceHotkey} is already used by another app`,
       detail: 'Pick another one under Voice > Hotkey in the tray menu.',
@@ -796,7 +818,7 @@ function buildTrayMenu() {
             showSetup(status.kind, status.installed);
             return;
           }
-          dialog.showMessageBox({
+          showBox({
             type: 'info', title: 'Desktop Buddy chat', buttons: ['OK'],
             message: 'Chat is ready', detail: `Ollama is running and "${prefs.chatModel}" is installed.`,
           });
@@ -826,7 +848,7 @@ function buildTrayMenu() {
             showVoiceSetup(gaps, installed);
             return;
           }
-          dialog.showMessageBox({
+          showBox({
             type: 'info', title: 'Desktop Buddy voice', buttons: ['OK'], message: 'Voice is ready',
             detail: `Press ${prefs.voiceHotkey}, talk, then press it again.`,
           });
