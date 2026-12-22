@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   MODEL_PATTERN, DEFAULT_MODEL, hasModel, buildMessages, remember, fitReply, replyHoldMs,
-  createLineParser, setupSteps,
+  createLineParser, setupSteps, canOpenChatBox,
 } = require('../src/chat');
 
 test('the default model is the one in the spec', () => {
@@ -55,4 +55,11 @@ test('setup steps are specific to what is missing', () => {
   const missing = setupSteps('missing-model', { model: 'gemma4:12b', installed: ['qwen3:14b'] });
   assert.match(missing.title, /gemma4:12b/);
   assert.match(missing.steps.join('\n'), /qwen3:14b/);
+});
+
+test('the chat box opens when the model is missing but others are installed', () => {
+  assert.equal(canOpenChatBox({ ok: true, installed: ['a'] }), true);
+  assert.equal(canOpenChatBox({ ok: false, kind: 'missing-model', installed: ['qwen3:14b'] }), true);
+  assert.equal(canOpenChatBox({ ok: false, kind: 'missing-model', installed: [] }), false);
+  assert.equal(canOpenChatBox({ ok: false, kind: 'not-running', installed: [] }), false);
 });

@@ -198,7 +198,7 @@ async function showSetup(kind, installed) {
 
 async function chatBoxInfo() {
   const status = await ollama.checkReady(ollama.BASE_URL, prefs.chatModel);
-  if (!status.ok) {
+  if (!chat.canOpenChatBox(status)) {
     showSetup(status.kind, status.installed);
     return null;
   }

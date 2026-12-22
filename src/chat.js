@@ -69,6 +69,16 @@ function createLineParser() {
 }
 
 /** Plain steps for the user when chat cannot work yet. */
+/**
+ * Can the typing box open? Yes when Ollama is ready, and also when it is running
+ * but the chosen model is missing while others are installed: the box has the
+ * Model field, which is how the user picks one they have.
+ */
+function canOpenChatBox(status) {
+  if (status.ok) return true;
+  return status.kind === 'missing-model' && Array.isArray(status.installed) && status.installed.length > 0;
+}
+
 function setupSteps(kind, { model = DEFAULT_MODEL, installed = [] } = {}) {
   if (kind === 'not-running') {
     return {
@@ -96,5 +106,5 @@ function setupSteps(kind, { model = DEFAULT_MODEL, installed = [] } = {}) {
 
 module.exports = {
   DEFAULT_MODEL, MODEL_PATTERN, MAX_INPUT, MAX_REPLY_CHARS,
-  normalizeModel, hasModel, buildMessages, remember, fitReply, replyHoldMs, createLineParser, setupSteps,
+  normalizeModel, hasModel, buildMessages, remember, fitReply, replyHoldMs, createLineParser, setupSteps, canOpenChatBox,
 };
