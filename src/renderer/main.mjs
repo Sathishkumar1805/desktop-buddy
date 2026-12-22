@@ -9,7 +9,7 @@ import { createNova } from './heroes/nova.mjs';
 import { createBramble } from './heroes/bramble.mjs';
 import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
-import { dangle, doze, listen, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
+import { dance, dangle, doze, listen, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
 import { applyGesture } from './moves.mjs';
 
 const W = 160; // the camera's shape; the window may be any size with this ratio
@@ -105,6 +105,8 @@ let sleepiness = 0;
 let held = 0;
 let listening = false;
 let listened = 0;
+let dancing = false;
+let danced = 0;
 let landedAt = -Infinity;
 let visible = true;
 let paused = false;
@@ -138,19 +140,21 @@ function frame() {
   facing = ease(facing, motion.facing, dt, 160);
   sleepiness = ease(sleepiness, motion.state === 'sleep' ? 1 : 0, dt, 300);
   const resting = motion.state === 'wave' || motion.state === 'idle';
-  const gesture = resting && !listening ? gestureAt(now, waveAt) : null;
+  const gesture = resting && !listening && !dancing ? gestureAt(now, waveAt) : null;
   let p = applyGesture(pose(now, { travel, facing }), heroId, gesture);
   p = doze(p, sleepiness);
   held = ease(held, motion.state === 'drag' ? 1 : 0, dt, 110);
   p = dangle(p, held);
   listened = ease(listened, listening ? 1 : 0, dt, 150);
   p = listen(p, listened);
+  danced = ease(danced, dancing && !listening ? 1 : 0, dt, 180);
+  p = dance(p, danced);
   p.squash = squash(now - landedAt);
   applyPose(hero, p);
   drift(now, sleepiness);
   renderer.render(scene, camera);
   const squashing = p.squash !== 1;
-  timer = setTimeout(frame, 1000 / frameRate({ state: motion.state, gesture: gesture || squashing }));
+  timer = setTimeout(frame, 1000 / frameRate({ state: motion.state, gesture: gesture || squashing || danced > 0.01 }));
 }
 
 function update() {
@@ -188,6 +192,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, () => window.desktopBuddy.release());
 }
 
+window.desktopBuddy.onDancing((on) => { dancing = on; update(); });
 window.desktopBuddy.onListening((on) => { listening = on; update(); });
 window.desktopBuddy.onPaused((next) => { paused = next; update(); });
 window.addEventListener('resize', () => { resize(); update(); });

@@ -42,3 +42,10 @@ test('invalid values are replaced one by one', () => {
     follow: 'yes', anchor: { x: 'a', y: 2 }, paused: true, extra: 1, chatModel: 'a b', chatOn: 'sure' });
   assert.deepEqual(s, { ...DEFAULTS, paused: true });
 });
+
+test('the speaking voice is a plain name, or empty for the default', () => {
+  assert.equal(DEFAULTS.voice, '');
+  assert.equal(sanitize({ voice: 'Daniel (English (UK))' }).voice, 'Daniel (English (UK))');
+  assert.equal(sanitize({ voice: 'Zarvox; rm -rf /' }).voice, '');
+  assert.equal(sanitize({ voice: 5 }).voice, '');
+});

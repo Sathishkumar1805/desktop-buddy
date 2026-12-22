@@ -29,6 +29,28 @@ export function listen(p, k) {
   };
 }
 
+/** Turn a resting pose into dancing, to a beat of about 112 per minute. `k` fades it in and out. */
+export function dance(p, k) {
+  if (k <= 0) return p;
+  const mix = (from, to) => from + (to - from) * k;
+  const beat = (p.t / 536) * Math.PI; // one step every 536 ms
+  const step = Math.sin(beat);
+  return {
+    ...p,
+    bob: p.bob + Math.abs(step) * 0.2 * k,
+    lean: p.lean + step * 0.16 * k,
+    yaw: mix(p.yaw, Math.sin(beat / 2) * 0.6),
+    headTilt: p.headTilt + step * 0.16 * k,
+    headTurn: mix(p.headTurn, Math.sin(beat / 2) * 0.3),
+    armL: mix(p.armL, 1.7 + step * 0.8),
+    armR: mix(p.armR, 1.7 - step * 0.8),
+    armForward: Math.max(p.armForward, 0.2 * k),
+    legSwing: mix(p.legSwing, step * 0.5),
+    capeLift: mix(p.capeLift, 0.5),
+    capeAmp: mix(p.capeAmp, 0.12),
+  };
+}
+
 /** Turn a resting pose into hanging from the cursor. `k` fades from 0 to 1. */
 export function dangle(p, k) {
   const mix = (from, to) => from + (to - from) * k;

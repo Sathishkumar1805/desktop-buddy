@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('desktopBuddy', {
   recStarted: () => ipcRenderer.send('rec:started'),
   recFailed: (name) => ipcRenderer.send('rec:failed', name),
   recAudio: (wav) => ipcRenderer.send('rec:audio', wav),
+  onDancing: (fn) => ipcRenderer.on('buddy:dancing', (_event, on) => fn(on)),
   onListening: (fn) => ipcRenderer.on('buddy:listening', (_event, on) => fn(on)),
   ready: () => ipcRenderer.send('buddy:ready'),
 });

@@ -51,6 +51,11 @@ let recorder = null; // hidden window that holds the microphone while recording
 let recordTimer = null;
 let voiceAbort = null; // cancels transcribing
 let speaker = null; // the system voice, while it talks
+let sample = null; // a short try-out of a voice from the menu
+let voices = []; // installed speaking voices, listed at start-up
+let menuDance = false; // the Dance menu item is running
+let danceTimer = null;
+const DANCE_MS = 12000;
 
 const heroName = () => HEROES.find((h) => h.id === prefs.hero).name;
 const sizeFor = (name) => ({
@@ -370,7 +375,24 @@ function setVoiceState(event) {
   if (next === voiceState) return false;
   voiceState = next;
   if (win) win.webContents.send('buddy:listening', voiceState === 'recording');
+  sendDancing();
   return true;
+}
+
+/** Dance from the menu for a while, and whenever the buddy speaks aloud. */
+function sendDancing() {
+  if (win) win.webContents.send('buddy:dancing', !prefs.paused && (menuDance || voiceState === 'speaking'));
+}
+
+function setDance(on) {
+  clearTimeout(danceTimer);
+  menuDance = on && !prefs.paused;
+  if (menuDance) {
+    wake();
+    danceTimer = setTimeout(() => setDance(false), DANCE_MS);
+  }
+  sendDancing();
+  if (tray) buildTrayMenu();
 }
 
 function closeRecorder() {
@@ -380,6 +402,34 @@ function closeRecorder() {
 }
 
 /** Stop everything voice is doing: recording, transcribing, thinking, speaking. */
+/** The saved voice if it is still installed, otherwise the default ('' ). */
+function chosenVoice() {
+  return voices.some((v) => v.name === prefs.voice) ? prefs.voice : '';
+}
+
+/** Hear a voice from the menu. */
+function trySpeakingVoice(name) {
+  if (sample) sample.stop();
+  if (speaker) { speaker.stop(); speaker = null; }
+  sample = speech.speak(`Hi, I am ${heroName()}. Do you like my voice?`, { voice: name });
+}
+
+function voiceMenu() {
+  const radio = (label, name) => ({
+    label, type: 'radio', checked: prefs.voice === name,
+    click: () => { choose({ voice: name }); trySpeakingVoice(name); },
+  });
+  const { fun, natural } = speech.groupVoices(voices);
+  const items = [radio(process.platform === 'darwin' ? `Default (${speech.ROBOT_VOICE}, robot)` : 'Default (system voice)', '')];
+  if (process.platform === 'darwin') {
+    if (fun.length) items.push({ label: 'Robot and fun voices', submenu: fun.map((v) => radio(v.name, v.name)) });
+    if (natural.length) items.push({ label: 'Natural voices', submenu: natural.map((v) => radio(`${v.name}  (${v.locale.replace('_', '-')})`, v.name)) });
+  } else {
+    items.push(...voices.map((v) => radio(v.name, v.name)));
+  }
+  return items;
+}
+
 function cancelVoice() {
   if (voiceAbort) voiceAbort.abort();
   voiceAbort = null;
@@ -447,7 +497,7 @@ async function handleAudio(wav) {
       return;
     }
     setVoiceState('replied');
-    speaker = speech.speak(aloud);
+    speaker = speech.speak(aloud, { voice: chosenVoice() });
     const mine = speaker;
     await mine.done;
     if (speaker === mine) {
@@ -561,6 +611,7 @@ function press() {
   if (!catching || drag) return;
   // While recording, a click ends the recording; anything else it interrupts.
   clickEndsTalk = voiceState === 'recording';
+  if (menuDance) setDance(false); // a click stops the dance
   if (!clickEndsTalk) cancelVoice();
   hush(); // a click also dismisses a reminder or reply
   drag = startDrag(screen.getCursorScreenPoint(), pos);
@@ -646,6 +697,7 @@ function setFollow(follow) {
 
 function setPaused(paused) {
   choose({ paused });
+  if (paused) setDance(false);
   win.webContents.send('buddy:paused', paused);
   if (paused) {
     cancelVoice();
@@ -765,6 +817,7 @@ function buildTrayMenu() {
     { label: 'Stay put', type: 'radio', checked: !prefs.follow, click: () => setFollow(false) },
     { label: 'Follow cursor', type: 'radio', checked: prefs.follow, click: () => setFollow(true) },
     { type: 'separator' },
+    { label: menuDance ? 'Stop dancing' : 'Dance!', click: () => setDance(!menuDance) },
     { label: 'Pause', type: 'checkbox', checked: prefs.paused, click: () => setPaused(!prefs.paused) },
     { label: 'Size', submenu: radios('size', { small: 'Small', medium: 'Medium', large: 'Large' }, setSize) },
     { label: 'Speed', submenu: radios('speed', { slow: 'Slow', normal: 'Normal', fast: 'Fast' },
@@ -818,6 +871,7 @@ function buildTrayMenu() {
       label: 'Voice (local, click to talk)',
       submenu: [
         { label: 'Voice on', type: 'checkbox', checked: prefs.voiceOn, click: () => setVoice(!prefs.voiceOn) },
+        { label: 'Speaking voice', submenu: voiceMenu() },
         { label: 'Double-click your buddy, talk, click once to finish', enabled: false },
         { type: 'separator' },
         { label: 'Setup help…', click: async () => {
@@ -864,6 +918,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('buddy:ready', () => {
       win.webContents.send('buddy:hero', prefs.hero);
       win.webContents.send('buddy:paused', prefs.paused);
+      sendDancing();
       wake();
     });
     // Only our own page may report hits and presses.
@@ -913,6 +968,7 @@ if (!app.requestSingleInstanceLock()) {
     restartReminders();
     createWindow();
     createTray();
+    speech.listVoices().then((list) => { voices = list; buildTrayMenu(); });
     setInterval(checkReminders, 1000);
     win.once('show', buildTrayMenu);
     // Re-park (or resume) when monitors, scaling or the Dock change.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SQUASH_MS, dangle, doze, ease, frameRate, listen, pose, squash } from '../src/renderer/pose.mjs';
+import { SQUASH_MS, dance, dangle, doze, ease, frameRate, listen, pose, squash } from '../src/renderer/pose.mjs';
 
 test('renders fewest frames asleep, never more than 30', () => {
   assert.equal(frameRate({ state: 'follow' }), 30);
@@ -67,4 +67,18 @@ test('listening tips the head and cups a hand to the ear', () => {
   assert.equal(listen(rest, 0).armL, rest.armL);
   const on = listen(rest, 1);
   assert.ok(on.headTilt > rest.headTilt && on.armL > 2);
+});
+
+test('dancing leaves a resting pose alone at zero, and moves arms in turn at full', () => {
+  const rest = pose(1000);
+  assert.deepEqual(dance(rest, 0), rest);
+  const a = dance(pose(134), 1); // a quarter of a step in
+  const b = dance(pose(134 + 536), 1); // one step later: the arms have swapped
+  assert.ok(a.armL > a.armR && b.armL < b.armR);
+  assert.ok(a.bob > rest.bob);
+  for (let t = 0; t < 4000; t += 97) {
+    const d = dance(pose(t), 1);
+    assert.ok(d.armL >= 0.8 && d.armL <= 2.5 && d.armR >= 0.8 && d.armR <= 2.5, 'arms stay in a sane range');
+    assert.ok(d.bob >= -0.06 && d.bob < 0.4, "stays near the ground");
+  }
 });

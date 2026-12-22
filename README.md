@@ -93,6 +93,7 @@ Optional: for a quick check that a download is intact, compare it with
 |---|---|
 | Hero names | Switch hero. It waves hello. |
 | **Stay put** / **Follow cursor** | Stay put: your hero stays where you drop it. Follow cursor: it flies along beside the mouse, then lands when the mouse rests. You cannot grab it while it is following, so switch back to Stay put first. |
+| **Dance!** | Your hero dances for 12 seconds. Click it, or choose **Stop dancing**, to stop. It also dances while it speaks a reply aloud. |
 | **Pause** | Freezes your hero, stops reminders, and lets all clicks through. |
 | **Size** | Small, medium or large. |
 | **Speed** | How fast it flies and lands. |
@@ -194,8 +195,10 @@ it once, and your hero answers out loud. Everything happens on your computer:
    and deleted straight away.
 2. **Think:** the text goes to Ollama (same setup as Chat above), and the reply
    streams into the speech bubble.
-3. **Speak:** the reply is read aloud by a robot voice (`say -v Zarvox` on macOS,
-   the built-in speech on Windows).
+3. **Speak:** the reply is read aloud, and your hero dances while it talks. The
+   default is a robot voice (`say -v Zarvox` on macOS; the built-in speech on
+   Windows). Pick another under **Voice > Speaking voice**: it plays a sample as you
+   choose.
 
 There is no keyboard shortcut to set up, and nothing listens in the background.
 Silent or very short recordings are skipped, because Whisper makes up words for

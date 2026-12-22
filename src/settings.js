@@ -21,6 +21,7 @@ const DEFAULTS = Object.freeze({
   chatOn: false, // optional, and off until you turn it on
   chatModel: DEFAULT_MODEL,
   voiceOn: false, // optional, and off until you turn it on
+  voice: '', // the speaking voice; empty means the default robot voice
   whisperPath: '', // empty means: look in the usual places
   whisperModel: '',
 });
@@ -45,6 +46,7 @@ function sanitize(raw) {
     speed: pick('speed', has(SPEEDS)),
     chatOn: pick('chatOn', flag),
     voiceOn: pick('voiceOn', flag),
+    voice: pick('voice', (v) => typeof v === 'string' && v.length <= 80 && /^[\p{L}\p{N} .()'-]*$/u.test(v)),
     whisperPath: pick('whisperPath', filePath),
     whisperModel: pick('whisperModel', filePath),
     chatModel: pick('chatModel', (v) => typeof v === 'string' && MODEL_PATTERN.test(v)),

@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { encodeWav } = require('../src/wav');
-const { TEMP_PREFIX, withTempAudio, sweepTempAudio, transcribe } = require('../src/speech');
+const {
+  TEMP_PREFIX, withTempAudio, sweepTempAudio, transcribe, parseVoices, groupVoices,
+} = require('../src/speech');
 
 test('WAV files have the right header and size', () => {
   const wav = new DataView(encodeWav([new Float32Array([0, 1, -1, 2]), new Float32Array([0.5])], 16000));
@@ -59,4 +61,27 @@ test('the macOS voice is a built-in robot voice that exists on this system', { s
   const { execFileSync } = require('node:child_process');
   const { ROBOT_VOICE } = require('../src/speech');
   assert.match(execFileSync('say', ['-v', '?'], { encoding: 'utf8' }), new RegExp(`^${ROBOT_VOICE}\\s`, 'm'));
+});
+
+test('the voice list is read, with repeats removed and voices sorted into groups', () => {
+  const text = [
+    'Albert              en_US    # Hello! My name is Albert.',
+    'Daniel (English (UK)) en_GB    # Hello! My name is Daniel.',
+    'Daniel (English (UK)) en_GB    # Hello! My name is Daniel.',
+    'Zarvox              en_US    # Hello! My name is Zarvox.',
+    'Tara                en_IN    # Hello! My name is Tara.',
+    'Amelie              fr_CA    # Bonjour!',
+    'not a voice line',
+  ].join('\n');
+  const voices = parseVoices(text);
+  assert.deepEqual(voices.map((v) => v.name), ['Albert', 'Daniel (English (UK))', 'Zarvox', 'Tara', 'Amelie']);
+  const { fun, natural } = groupVoices(voices);
+  assert.deepEqual(fun.map((v) => v.name), ['Albert', 'Zarvox']);
+  assert.deepEqual(natural.map((v) => v.name), ['Daniel (English (UK))', 'Tara']);
+});
+
+test('this Mac lists its voices', { skip: process.platform !== 'darwin' }, async () => {
+  const { listVoices } = require('../src/speech');
+  const voices = await listVoices();
+  assert.ok(voices.some((v) => v.name === 'Zarvox'));
 });
