@@ -7,7 +7,8 @@ export function shiftColor(hex, { hue = 0, sat = 1, light = 1 } = {}) {
   const color = new THREE.Color(hex);
   const hsl = {};
   color.getHSL(hsl, THREE.SRGBColorSpace);
-  if (hsl.s < 0.25 || hsl.l < 0.15 || hsl.l > 0.78) return `#${color.getHexString()}`;
+  const skin = hsl.h * 360 >= 15 && hsl.h * 360 <= 40 && hsl.s <= 0.66 && hsl.l >= 0.6 && hsl.l <= 0.8;
+  if (skin || hsl.s < 0.25 || hsl.l < 0.15 || hsl.l > 0.78) return `#${color.getHexString()}`;
   color.setHSL((hsl.h + hue / 360 + 1) % 1, Math.min(1, hsl.s * sat), Math.min(0.78, hsl.l * light), THREE.SRGBColorSpace);
   return `#${color.getHexString()}`;
 }

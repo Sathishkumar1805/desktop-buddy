@@ -1344,4 +1344,16 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', cancelVoice);
+  // For `npm run smoke` only: lets the test script drive the running app.
+  if (process.env.DESKTOP_BUDDY_TEST === '1') {
+    globalThis.__buddyTest = {
+      setHero, setDance, startFocus, stopFocus, say, hush, runCommand, setSize, wake,
+      parseCommand: commands.parseCommand,
+      info: () => ({
+        hero: prefs.hero, size: prefs.size, paused: prefs.paused, menuDance, focus: focusTimer,
+        bubble: bubbleText, notes, heroes: heroList.map((h) => h.id), voices: voices.length,
+        window: win && win.getBounds(), userData: app.getPath('userData'),
+      }),
+    };
+  }
 }

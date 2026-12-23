@@ -10,7 +10,8 @@
     "start": "electron .",
     "test": "node --test",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never"
+    "dist:win": "electron-builder --win --publish never",
+    "smoke": "node scripts/smoke.js"
   },
   "build": {
     "appId": "com.desktopbuddy.app",

@@ -29,6 +29,8 @@ test('a hero file is checked and tidied', () => {
 
 test('shifting colours turns bright colours and leaves skin, white and ink alone', () => {
   assert.equal(shiftColor('#ffd1ae', { hue: 90 }), '#ffd1ae', 'skin stays');
+  assert.equal(shiftColor('#e0a47c', { hue: -90 }), '#e0a47c', 'Fern skin stays');
+  assert.notEqual(shiftColor('#e08a58', { hue: 180 }), '#e08a58', 'fox orange still shifts');
   assert.equal(shiftColor('#ffffff', { hue: 90 }), '#ffffff');
   assert.equal(shiftColor('#241338', { hue: 90 }), '#241338', 'ink stays');
   assert.notEqual(shiftColor('#8fd63f', { hue: 150 }), '#8fd63f');
