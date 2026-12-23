@@ -299,39 +299,7 @@ owns everything that touches the computer; small, sandboxed **windows** draw thi
 and report clicks. All the decisions are made by plain functions that need no
 Electron, so they can be unit tested.
 
-```mermaid
-flowchart LR
-  subgraph main["Main process: src/main.js"]
-    loop["Cursor loop<br/>state · follow · drag"]
-    menu["Tray menu<br/>+ settings"]
-    extras["Reminders · moods · focus<br/>notes and timers"]
-    voiceflow["Chat and voice flow"]
-  end
-  subgraph windows["Sandboxed windows (preload bridge only)"]
-    buddy["Buddy overlay<br/>three.js, transparent"]
-    bubble["Speech bubble"]
-    chatbox["Chat box"]
-    prompt["Ollama address box"]
-    recorder["Recorder (hidden)<br/>microphone to WAV"]
-  end
-  subgraph outside["Programs and files on this computer"]
-    ollama["Ollama (HTTP)<br/>this computer or an address you choose"]
-    whisper["whisper-cli"]
-    tts["say / Windows speech"]
-    files["settings.json · notes.json<br/>chat-history.json · heroes/ · models/"]
-  end
-  loop -- "pose, hero, dancing" --> buddy
-  buddy -- "press / release / is-cursor-on-hero" --> loop
-  extras --> bubble
-  voiceflow --> bubble
-  chatbox -- "text" --> voiceflow
-  recorder -- "audio" --> voiceflow
-  voiceflow --> ollama
-  voiceflow --> whisper
-  voiceflow --> tts
-  menu --> files
-  extras --> files
-```
+![How Desktop Buddy fits together: sandboxed windows, the main process, and the programs and files on this computer](docs/architecture.svg)
 
 **The buddy window.** A transparent, always-on-top window that ignores the mouse
 and never takes focus. About 10 to 30 times a second the main process reads the
