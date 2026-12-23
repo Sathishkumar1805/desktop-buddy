@@ -126,9 +126,10 @@ function difference(a, b) {
 
 async function main() {
   fs.mkdirSync(outDir, { recursive: true });
-  const electron = require('electron');
-  const app = spawn(electron, [
-    root, `--remote-debugging-port=${PAGE_PORT}`, `--inspect=${MAIN_PORT}`, `--user-data-dir=${dataDir}`,
+  // SMOKE_APP=/path/to/binary tests an installed build instead of the source.
+  const program = process.env.SMOKE_APP || require('electron');
+  const app = spawn(program, [
+    ...(process.env.SMOKE_APP ? [] : [root]), `--remote-debugging-port=${PAGE_PORT}`, `--inspect=${MAIN_PORT}`, `--user-data-dir=${dataDir}`,
   ], { env: { ...process.env, DESKTOP_BUDDY_TEST: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   app.stderr.on('data', (chunk) => { stderr += chunk; });
@@ -250,7 +251,7 @@ async function main() {
     app.kill('SIGTERM');
     await wait(500);
     if (app.exitCode === null) app.kill('SIGKILL');
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
   console.log(failures ? `\n${failures} check(s) failed. Pictures are in smoke-output/` : '\nAll checks passed. Pictures are in smoke-output/');
   process.exit(failures ? 1 : 0);
