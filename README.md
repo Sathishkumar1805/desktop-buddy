@@ -83,6 +83,8 @@ taskbar icon. Everything is controlled from a small **comet icon**:
 
 Click the comet icon to open the menu.
 
+The first time it runs, your hero also says a short hello that points to the menu.
+
 Optional: for a quick check that a download is intact, compare it with
 `SHA256SUMS.txt` on the release (`shasum -a 256 <file>` on a Mac,
 `certutil -hashfile <file> SHA256` on Windows).
@@ -93,7 +95,9 @@ Optional: for a quick check that a download is intact, compare it with
 
 - **Click** your hero: it waves.
 - **Drag** it anywhere on any screen. It stays where you drop it.
-- **Double-click** it to chat, if you have turned on [Chat](#chat-optional-off-by-default).
+- **Double-click** it to talk, if you have turned on [Chat](#chat-optional-off-by-default): with
+  [Voice](#voice-optional-off-by-default) on, you speak (click once to finish); otherwise
+  a typing box opens.
 - Only the character itself catches clicks. The space around it passes your clicks
   through to the app underneath, and your hero never takes keyboard focus.
 
@@ -102,6 +106,7 @@ Optional: for a quick check that a download is intact, compare it with
 | Menu item | What it does |
 |---|---|
 | Hero names | Switch hero. It waves hello. |
+| **More heroes** | Maple, Frost and Dusk (recoloured heroes), your own heroes from the heroes folder, **Open the heroes folder** and **Reload heroes**. |
 | **Stay put** / **Follow cursor** | Stay put: your hero stays where you drop it. Follow cursor: it flies along beside the mouse, then lands when the mouse rests. You cannot grab it while it is following, so switch back to Stay put first. |
 | **Focus timer** | Work and break rounds (25/5, 50/10 or 15/3). Your hero says when to start, dances when the break begins and tells you when to get back to it. |
 | **Extras** | **Morning hello and late-night nudges** (on by default: a good-morning once a day, a "getting late" note after 11 p.m. and a "take a real break" after 2 hours of work). **Celebrate finished downloads** (off by default: watches your Downloads folder and dances when a file finishes; macOS may ask for permission to see Downloads). |
@@ -110,13 +115,14 @@ Optional: for a quick check that a download is intact, compare it with
 | **Size** | Small, medium or large. |
 | **Speed** | How fast it flies and lands. |
 | **Reminders** | Turn on or off, and choose every 15, 30, 45, 60 or 90 minutes. |
-| **Chat** and **Voice** | Optional. Off until you turn them on. See below. |
+| **Chat** | Optional, off until you turn it on: typing chat, the Ollama address, remembering chats. See [Chat](#chat-optional-off-by-default). |
+| **Voice** | Optional, off until you turn it on: talk by clicking, **Speaking voice**, **Get nicer voices**. See [Voice](#voice-optional-off-by-default). |
 | **Start at login** | Opens Desktop Buddy when you log in. |
 | **Hide** / **Show** (with your hero's name) | Hides your hero without quitting. |
 | **Quit Desktop Buddy** | Closes the app. |
 
-Your hero, mode, size, speed, reminder choices and the spot where you dropped your
-hero are remembered the next time you open the app.
+Your hero, mode, size, speed, reminder choices, speaking voice, Extras choices and the
+spot where you dropped your hero are remembered the next time you open the app.
 
 **What your hero does by itself**
 
@@ -143,13 +149,19 @@ Uninstall.
 
 Your saved settings stay behind (they are tiny). To remove them too, delete the
 `Desktop Buddy` folder in `~/Library/Application Support` on a Mac, or in
-`%APPDATA%` on Windows. If you set up voice, the speech model is inside that folder.
+`%APPDATA%` on Windows. That folder holds `settings.json`, your list (`notes.json`),
+saved chats if you turned them on (`chat-history.json`), your own heroes (`heroes/`)
+and, if you set up voice, the speech model (`models/`).
 
 ## Troubleshooting
 
 - **I cannot see my hero.** Open the comet menu. If it says **Show**, choose it. Make
   sure **Pause** is not ticked. If you plug in or unplug a monitor, your hero is moved
   back onto a screen you can see.
+- **A message box will not close, or voice does not listen.** Press Return to close
+  the box. Voice needs the microphone: allow Desktop Buddy under System Settings >
+  Privacy & Security > Microphone (or run `tccutil reset Microphone com.desktopbuddy.app`
+  and try again so macOS asks). **Voice > Setup help...** lists anything else missing.
 - **I cannot see the comet icon.** On a Mac with a crowded menu bar or a notch, the
   icon can be hidden behind the notch: quit a few menu bar apps or hold Cmd and drag
   icons to make room. On Windows, look under the **^** arrow.
@@ -280,6 +292,89 @@ your system settings, where you can download an Enhanced or Premium voice (on a 
 Accessibility > Spoken Content). Choose **Refresh voice list** afterwards and the new voice
 appears under Natural voices.
 
+## How it works
+
+Desktop Buddy is an [Electron](https://www.electronjs.org) app. One **main process**
+owns everything that touches the computer; small, sandboxed **windows** draw things
+and report clicks. All the decisions are made by plain functions that need no
+Electron, so they can be unit tested.
+
+```mermaid
+flowchart LR
+  subgraph main["Main process: src/main.js"]
+    loop["Cursor loop<br/>state · follow · drag"]
+    menu["Tray menu<br/>+ settings"]
+    extras["Reminders · moods · focus<br/>notes and timers"]
+    voiceflow["Chat and voice flow"]
+  end
+  subgraph windows["Sandboxed windows (preload bridge only)"]
+    buddy["Buddy overlay<br/>three.js, transparent"]
+    bubble["Speech bubble"]
+    chatbox["Chat box"]
+    prompt["Ollama address box"]
+    recorder["Recorder (hidden)<br/>microphone to WAV"]
+  end
+  subgraph outside["Programs and files on this computer"]
+    ollama["Ollama (HTTP)<br/>this computer or an address you choose"]
+    whisper["whisper-cli"]
+    tts["say / Windows speech"]
+    files["settings.json · notes.json<br/>chat-history.json · heroes/ · models/"]
+  end
+  loop -- "pose, hero, dancing" --> buddy
+  buddy -- "press / release / is-cursor-on-hero" --> loop
+  extras --> bubble
+  voiceflow --> bubble
+  chatbox -- "text" --> voiceflow
+  recorder -- "audio" --> voiceflow
+  voiceflow --> ollama
+  voiceflow --> whisper
+  voiceflow --> tts
+  menu --> files
+  extras --> files
+```
+
+**The buddy window.** A transparent, always-on-top window that ignores the mouse
+and never takes focus. About 10 to 30 times a second the main process reads the
+cursor position and runs the state machine (idle, follow, land, wave, sleep, drag).
+When the cursor is over the window it asks the page whether the point is on the
+*character* (a raycast against the 3D model); only then does the window start
+catching clicks, so everything around the hero passes through. The page draws a
+Three.js scene on a timer instead of `requestAnimationFrame`, and drops to a few
+frames a second when idle or asleep, to stay light on the battery.
+
+**Animation.** Every hero is a small rig of named joints (body, head, arms, legs,
+eyes). One pose function turns time and motion into joint angles; each hero adds only
+its own wave, idle habit and dance (`src/renderer/moves.mjs`). Recoloured heroes build
+the original hero and shift the hue of its colourful parts (`tint.mjs`).
+
+**Chat and voice.** Double-clicking either opens the typing box or starts recording.
+Small commands ("remind me in 10 minutes", "add milk to my list") are recognised
+first and handled locally. Anything else goes to Ollama. For voice, the recorder
+window captures audio as a WAV, `whisper-cli` turns it into text, Ollama writes the
+reply, and the system voice reads it. Recordings live in a private temporary folder
+and are deleted straight away.
+
+**Safety.** Every window runs sandboxed with context isolation, no Node access and a
+strict content security policy. The only way in or out is the short list of messages
+in `src/preload.js`, and the main process checks which window sent each one.
+Programs are started with fixed argument lists, and text for them goes in on stdin.
+The only network code is `src/ollama.js`, which talks to the Ollama address you set.
+Nothing is sent anywhere else.
+
+| Layer | Files | Notes |
+|---|---|---|
+| Entry and glue | `src/main.js`, `src/preload.js` | Windows, tray, timers, IPC, files. The only place that wires everything together. |
+| Pure logic (unit tested) | `state`, `follow`, `drag`, `reminders`, `moods`, `focus`, `commands`, `downloads`, `chat`, `voice`, `settings`, `heroes`, `wav` in `src/` | No Electron; each has a test in `test/`. |
+| Programs and network | `src/ollama.js`, `src/speech.js` | Talk to Ollama, whisper-cli, `say` and Windows speech. |
+| Pages | `index.html`, `bubble.html`, `chatbox.html`, `prompt.html`, `recorder.html` and their scripts | One small page per window. |
+| 3D and animation | `src/renderer/` (`main.mjs`, `pose.mjs`, `moves.mjs`, `tint.mjs`, `rig.mjs`, `parts.mjs`, `heroes/`) | Three.js scene, rig, per-hero moves, nine hero models. |
+| Packaging | `package.json` (`build`), `.github/workflows/release.yml`, `scripts/`, `assets/`, `build/` | electron-builder makes the `.dmg` and Windows installer. |
+
+**Saved data** is all in the app's data folder (see [Uninstall](#uninstall)):
+`settings.json` (checked value by value when loaded, so a damaged file never stops
+the app), `notes.json`, `chat-history.json` (only if you turn it on), `heroes/` and
+`models/`.
+
 ## Run from source
 
 Needs Node.js 22.12 or newer.
@@ -342,6 +437,9 @@ is built or published until you push a tag.
 3. The workflow runs the tests, builds the macOS and Windows installers, and
    creates a release with both `.dmg` files, the Windows setup, and
    `SHA256SUMS.txt`. The tag must match `package.json`, or the build stops.
+4. GitHub's Mac runners sometimes cancel the Mac job while it waits in the queue. If
+   that happens, open the run and choose **Re-run failed jobs**; nothing is published
+   until both builds pass.
 
 ## License
 
