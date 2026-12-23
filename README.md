@@ -5,6 +5,8 @@ just above your Dock or taskbar, waves when you click it, reminds you to stretch
 drink water, and can follow your cursor. Everything runs on your computer by default: there are
 no accounts, no cloud services and no tracking.
 
+**[Watch the 75-second demo](docs/demo.mp4)**
+
 Pick your hero from the menu:
 
 - **Comet**, a masked flyer
