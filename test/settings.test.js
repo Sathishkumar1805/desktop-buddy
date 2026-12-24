@@ -53,6 +53,9 @@ test('the speaking voice is a plain name, or empty for the default', () => {
 test('the new choices have safe defaults and reject bad values', () => {
   assert.equal(DEFAULTS.ollamaUrl, 'http://localhost:11434');
   assert.equal(DEFAULTS.moodsOn, true);
+  assert.equal(DEFAULTS.gravity, true);
+  assert.equal(sanitize({ gravity: 'no' }).gravity, true, 'junk falls back to the default');
+  assert.equal(sanitize({ gravity: false }).gravity, false);
   for (const off of ['celebrateDownloads', 'saveChats', 'welcomed']) assert.equal(DEFAULTS[off], false, off);
   assert.equal(sanitize({ ollamaUrl: 'file:///etc/passwd' }).ollamaUrl, DEFAULTS.ollamaUrl);
   assert.equal(sanitize({ ollamaUrl: 'http://10.0.0.5:11434' }).ollamaUrl, 'http://10.0.0.5:11434');

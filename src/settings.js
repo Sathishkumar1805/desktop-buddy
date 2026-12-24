@@ -14,6 +14,7 @@ const DEFAULTS = Object.freeze({
   hero: HEROES[0].id,
   follow: false,
   anchor: null, // where the buddy was dropped
+  gravity: true, // let go of the buddy in mid-air and it falls to the ground
   remindersOn: true,
   reminderMinutes: DEFAULT_MIN,
   paused: false,
@@ -45,6 +46,7 @@ function sanitize(raw) {
     follow: pick('follow', flag),
     anchor: Number.isFinite(anchor?.x) && Number.isFinite(anchor?.y)
       ? { x: anchor.x, y: anchor.y } : null,
+    gravity: pick('gravity', flag),
     remindersOn: pick('remindersOn', flag),
     reminderMinutes: pick('reminderMinutes', (v) => INTERVALS_MIN.includes(v)),
     paused: pick('paused', flag),

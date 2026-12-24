@@ -235,6 +235,22 @@ async function main() {
     check(Math.abs(focus.phaseEnds - Date.now() - 25 * 60000) < 5000, 'the work phase lasts 25 minutes');
     await call('globalThis.__buddyTest.stopFocus()');
 
+    // 6b. Letting go in mid-air: it falls, bounces and settles on the ground
+    await call('globalThis.__buddyTest.dropFromHeight()');
+    const heights = [];
+    for (let i = 0; i < 40; i++) {
+      const now = await info();
+      heights.push(now.y);
+      if (!now.falling) break;
+      await wait(60);
+    }
+    const settled = await info();
+    check(heights[0] < heights[heights.length - 1] - 100, 'a dropped buddy falls down the screen', `${Math.round(heights[0])} to ${Math.round(heights[heights.length - 1])}`);
+    check(settled.falling === false, 'the fall ends');
+    await wait(600);
+    const ground = (await info()).y;
+    check(Math.abs(ground - heights[heights.length - 1]) < 30, 'it stays on the ground after landing', `y ${Math.round(ground)}`);
+
     // 7. Sizes, pause, and clean behaviour
     await call("globalThis.__buddyTest.setSize('large')");
     await wait(600);

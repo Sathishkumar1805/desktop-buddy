@@ -18,6 +18,7 @@ const commands = require('./commands');
 const downloads = require('./downloads');
 const { bubblePosition, clampToArea, homePosition, landingPosition, targetFor, step } = require('./follow');
 const { startDrag, dragTo, isDoubleClick } = require('./drag');
+const { startFall, fallStep } = require('./fall');
 const { initialState, requestWave, nextState, pollDelay } = require('./state');
 
 const BASE_SIZE = { width: 160, height: 180 };
@@ -40,6 +41,7 @@ let facing = -1; // look in toward the screen
 let lastCursor = { x: 0, y: 0 };
 let lastSent = '';
 let drag = null; // set while the buddy is being held
+let falling = null; // set while it drops after being let go in mid-air
 let catching = false; // true while the cursor is over the character
 let bubble = null; // speech bubble window, created when first needed
 let bubbleText = '';
@@ -887,6 +889,7 @@ let clickEndsTalk = false; // this press began while recording
 
 function press() {
   if (!catching || drag) return;
+  falling = null; // catch it mid-fall
   // While recording, a click ends the recording; anything else it interrupts.
   clickEndsTalk = voiceState === 'recording';
   if (menuDance) setDance(false); // a click stops the dance
@@ -907,7 +910,12 @@ function release() {
     // Double-click: talk if voice is on, otherwise open the typing box.
     if (isDoubleClick(lastClickAt, now)) { if (prefs.voiceOn) onTalk(); else openChat(); }
     lastClickAt = now;
-  } else if (!prefs.follow) choose({ anchor: { x: Math.round(pos.x), y: Math.round(pos.y) } });
+  } else if (!prefs.follow) {
+    const ground = groundFor(pos);
+    falling = prefs.gravity ? startFall(pos.y, ground.y) : null;
+    // With gravity on, the anchor is the spot it lands on.
+    choose({ anchor: { x: Math.round(pos.x), y: Math.round(prefs.gravity ? ground.y : pos.y) } });
+  }
   drag = null;
   poke();
 }
@@ -926,6 +934,7 @@ function wake() {
   stopLoop();
   lastSent = '';
   drag = null;
+  falling = null;
   setCatching(false);
   lastCursor = screen.getCursorScreenPoint();
   last = lastActive = Date.now();
@@ -941,6 +950,7 @@ function wake() {
 function park() {
   stopLoop();
   drag = null;
+  falling = null;
   setCatching(false);
   hush();
   moveTo(restingSpot());
@@ -1011,6 +1021,12 @@ function setLoginItem(openAtLogin) {
   buildTrayMenu();
 }
 
+/** Where the buddy stands when it is on the ground below `at`. */
+function groundFor(at) {
+  const center = { x: Math.round(at.x + size.width / 2), y: Math.round(at.y + size.height / 2) };
+  return landingPosition(at, size, screen.getDisplayNearestPoint(center).workArea);
+}
+
 /** The spot the buddy stands on when it is not flying. */
 function restingSpot() {
   if (!prefs.follow) {
@@ -1035,11 +1051,18 @@ function tick() {
   const rest = restingSpot();
   const grounded = Math.hypot(rest.x - pos.x, rest.y - pos.y) < 0.5;
   state = nextState(state, {
-    now, follow: prefs.follow, stillMs: now - lastActive, grounded, dragging: Boolean(drag),
+    now, follow: prefs.follow, stillMs: now - lastActive, grounded, dragging: Boolean(drag || falling),
   });
 
   let target = null;
-  if (drag) {
+  if (falling) {
+    falling = fallStep(falling, dt);
+    moveTo({ x: pos.x, y: falling.y });
+    if (falling.landed) {
+      falling = null;
+      state = { ...state, name: 'land' }; // one frame of "landing", which makes it squash
+    }
+  } else if (drag) {
     const area = screen.getDisplayNearestPoint(cursor).workArea;
     const held = dragTo(drag, cursor, pos, size, area);
     drag = held.drag;
@@ -1147,6 +1170,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Stay put', type: 'radio', checked: !prefs.follow, click: () => setFollow(false) },
     { label: 'Follow cursor', type: 'radio', checked: prefs.follow, click: () => setFollow(true) },
+    { label: 'Fall when I let go', type: 'checkbox', checked: prefs.gravity, click: () => choose({ gravity: !prefs.gravity }) },
     { type: 'separator' },
     { label: menuDance ? 'Stop dancing' : 'Dance!', click: () => setDance(!menuDance) },
     { label: 'Pause', type: 'checkbox', checked: prefs.paused, click: () => setPaused(!prefs.paused) },
@@ -1347,11 +1371,21 @@ if (!app.requestSingleInstanceLock()) {
   // For `npm run smoke` only: lets the test script drive the running app.
   if (process.env.DESKTOP_BUDDY_TEST === '1') {
     globalThis.__buddyTest = {
+      // Pick the buddy up to a third of the way up the screen and let go.
+      dropFromHeight: () => {
+        const area = screen.getPrimaryDisplay().workArea;
+        drag = null;
+        moveTo({ x: pos.x, y: area.y + area.height * 0.1 });
+        const ground = groundFor(pos);
+        falling = startFall(pos.y, ground.y);
+        choose({ anchor: { x: Math.round(pos.x), y: Math.round(ground.y) } });
+        poke();
+      },
       setHero, setDance, startFocus, stopFocus, say, hush, runCommand, setSize, wake,
       parseCommand: commands.parseCommand,
       info: () => ({
         hero: prefs.hero, size: prefs.size, paused: prefs.paused, menuDance, focus: focusTimer,
-        bubble: bubbleText, notes, heroes: heroList.map((h) => h.id), voices: voices.length,
+        bubble: bubbleText, falling: Boolean(falling), y: pos.y, notes, heroes: heroList.map((h) => h.id), voices: voices.length,
         window: win && win.getBounds(), userData: app.getPath('userData'),
       }),
     };
