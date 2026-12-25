@@ -109,7 +109,14 @@ function readPng(buffer) {
     if (pixels[i] > 40) visible += 1;
   }
   for (let i = 0; i < pixels.length; i += 61) hash = (hash * 31 + pixels[i]) >>> 0;
-  return { width, height, visible, hash, pixels };
+  let edge = 0; // visible pixels on the outermost rows and columns: the buddy is cut off if any
+  for (let x = 0; x < width; x++) {
+    for (const y of [0, height - 1]) if (pixels[(y * width + x) * 4 + 3] > 40) edge += 1;
+  }
+  for (let y = 0; y < height; y++) {
+    for (const x of [0, width - 1]) if (pixels[(y * width + x) * 4 + 3] > 40) edge += 1;
+  }
+  return { width, height, visible, hash, edge, pixels };
 }
 
 /** How different two same-size pictures are, as a share of pixels. */
@@ -250,6 +257,21 @@ async function main() {
     await wait(600);
     const ground = (await info()).y;
     check(Math.abs(ground - heights[heights.length - 1]) < 30, 'it stays on the ground after landing', `y ${Math.round(ground)}`);
+
+    // 6c. A backflip stays inside the window and turns the buddy over
+    await call("globalThis.__buddyTest.setHero('pixel')");
+    await wait(1500);
+    const flat = await shot('flip-0-before');
+    await call('globalThis.__buddyTest.backflip()');
+    const flips = [];
+    for (let i = 0; i < 10; i++) { flips.push(await shot(`flip-${i + 1}`)); await wait(40); }
+    const flipDiff = Math.max(...flips.map((f) => difference(flat, f)));
+    check(flipDiff > 0.1, 'a backflip changes the picture a lot', `${(flipDiff * 100).toFixed(0)}% of pixels`);
+    const cutOff = Math.max(...flips.map((f) => f.edge));
+    check(cutOff === 0, 'the buddy is never cut off at the edge of its window during a backflip', `${cutOff} edge pixels`);
+    await wait(1200);
+    const after = await shot('flip-11-after');
+    check(difference(flat, after) < 0.08, 'it ends upright where it started', `${(difference(flat, after) * 100).toFixed(1)}% differ`);
 
     // 7. Sizes, pause, and clean behaviour
     await call("globalThis.__buddyTest.setSize('large')");

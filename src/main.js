@@ -227,9 +227,17 @@ function nudge(text, ms = 9000) {
   say(text, ms);
 }
 
+/** A backflip, unless the buddy is busy: held, falling, asleep, listening or paused. */
+function backflip() {
+  if (!win || !win.isVisible() || prefs.paused || drag || falling || voiceState === 'recording') return;
+  if (state.name === 'sleep') state = requestWave(state, Date.now());
+  win.webContents.send('buddy:flip');
+}
+
 /** Dance for a moment, with a message. */
 function celebrate(text, ms = 6000) {
   nudge(text, 9000);
+  backflip();
   setDance(true, ms);
 }
 
@@ -907,6 +915,7 @@ function release() {
   } else if (!drag.moved) {
     const now = Date.now();
     state = requestWave(state, now); // a single click waves
+    if (Math.random() < 1 / 8) backflip(); // and now and then flips
     // Double-click: talk if voice is on, otherwise open the typing box.
     if (isDoubleClick(lastClickAt, now)) { if (prefs.voiceOn) onTalk(); else openChat(); }
     lastClickAt = now;
@@ -1173,6 +1182,7 @@ function buildTrayMenu() {
     { label: 'Fall when I let go', type: 'checkbox', checked: prefs.gravity, click: () => choose({ gravity: !prefs.gravity }) },
     { type: 'separator' },
     { label: menuDance ? 'Stop dancing' : 'Dance!', click: () => setDance(!menuDance) },
+    { label: 'Backflip!', click: backflip },
     { label: 'Pause', type: 'checkbox', checked: prefs.paused, click: () => setPaused(!prefs.paused) },
     { label: 'Size', submenu: radios('size', { small: 'Small', medium: 'Medium', large: 'Large' }, setSize) },
     { label: 'Speed', submenu: radios('speed', { slow: 'Slow', normal: 'Normal', fast: 'Fast' },
@@ -1381,7 +1391,7 @@ if (!app.requestSingleInstanceLock()) {
         choose({ anchor: { x: Math.round(pos.x), y: Math.round(ground.y) } });
         poke();
       },
-      setHero, setDance, startFocus, stopFocus, say, hush, runCommand, setSize, wake,
+      backflip, setHero, setDance, startFocus, stopFocus, say, hush, runCommand, setSize, wake,
       parseCommand: commands.parseCommand,
       info: () => ({
         hero: prefs.hero, size: prefs.size, paused: prefs.paused, menuDance, focus: focusTimer,

@@ -9,7 +9,7 @@ import { createNova } from './heroes/nova.mjs';
 import { createBramble } from './heroes/bramble.mjs';
 import { createZip } from './heroes/zip.mjs';
 import { applyPose } from './rig.mjs';
-import { dance, dangle, doze, listen, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
+import { FLIP_MS, backflip, dance, dangle, doze, listen, ease, frameRate, gestureAt, pose, squash } from './pose.mjs';
 import { applyDance, applyGesture } from './moves.mjs';
 import { tint } from './tint.mjs';
 
@@ -114,6 +114,7 @@ let listening = false;
 let listened = 0;
 let dancing = false;
 let danced = 0;
+let flipAt = -Infinity; // when the current backflip began
 let landedAt = -Infinity;
 let visible = true;
 let paused = false;
@@ -157,10 +158,13 @@ function frame() {
   danced = ease(danced, dancing && !listening ? 1 : 0, dt, 180);
   p = applyDance(dance(p, danced), heroId, danced);
   p.squash = squash(now - landedAt);
+  const flipK = (now - flipAt) / FLIP_MS;
+  const flipping = flipK > 0 && flipK < 1;
+  p = backflip(p, flipK);
   applyPose(hero, p);
   drift(now, sleepiness);
   renderer.render(scene, camera);
-  const squashing = p.squash !== 1;
+  const squashing = p.squash !== 1 || flipping;
   timer = setTimeout(frame, 1000 / frameRate({ state: motion.state, gesture: gesture || squashing || danced > 0.01 }));
 }
 
@@ -199,6 +203,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, () => window.desktopBuddy.release());
 }
 
+window.desktopBuddy.onFlip(() => { flipAt = performance.now(); update(); });
 window.desktopBuddy.onDancing((on) => { dancing = on; update(); });
 window.desktopBuddy.onListening((on) => { listening = on; update(); });
 window.desktopBuddy.onPaused((next) => { paused = next; update(); });

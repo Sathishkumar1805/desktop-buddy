@@ -82,3 +82,26 @@ test('dancing leaves a resting pose alone at zero, and moves arms in turn at ful
     assert.ok(d.bob >= -0.06 && d.bob < 0.4, "stays near the ground");
   }
 });
+
+test('a backflip is one full turn that starts and ends upright', async () => {
+  const { backflip, pose, FLIP_MS } = await import('../src/renderer/pose.mjs');
+  const rest = pose(1000);
+  assert.equal(backflip(rest, 0), rest, 'not started');
+  assert.equal(backflip(rest, 1), rest, 'finished');
+  assert.equal(FLIP_MS > 600 && FLIP_MS < 2000, true);
+  let peak = 0;
+  let last = 0;
+  for (let k = 0.01; k < 1; k += 0.01) {
+    const f = backflip(rest, k);
+    assert.ok(f.flip >= last - 1e-9, 'only ever turns one way');
+    last = f.flip;
+    peak = Math.max(peak, f.bob);
+    assert.ok(f.flipScale <= 1 && f.flipScale > 0.6, 'shrinks a little, never too much');
+    assert.ok(f.squash > 0.6 && f.squash <= 1);
+  }
+  assert.ok(Math.abs(last - Math.PI * 2) < 0.1, 'a full turn');
+  assert.ok(peak > rest.bob + 0.3, 'it jumps');
+  const mid = backflip(rest, 0.5);
+  assert.ok(Math.abs(mid.flip - Math.PI) < 0.2, 'upside down at the top');
+  assert.ok(mid.armL > rest.armL + 1, 'arms tucked');
+});

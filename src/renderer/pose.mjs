@@ -5,6 +5,7 @@ export const QUIRK_MS = 2600;
 export const QUIRK_EVERY_MS = 9000;
 
 export const SQUASH_MS = 360;
+export const FLIP_MS = 1100;
 
 /** Frames per second to render at. Lower when nothing much is happening. */
 export function frameRate({ state, gesture = null }) {
@@ -26,6 +27,39 @@ export function listen(p, k) {
     headTilt: p.headTilt + 0.16 * k,
     armL: mix(p.armL, 2.3 + Math.sin(p.t / 500) * 0.05),
     armForward: Math.max(p.armForward, 0.45 * k),
+  };
+}
+
+/**
+ * A backflip. `k` runs from 0 to 1 over FLIP_MS; outside that range the pose is unchanged.
+ * Crouch, jump, one full turn backwards with arms and legs tucked, land with a squash.
+ * The buddy shrinks a little in the air because its window is only just taller than it is.
+ */
+export function backflip(p, k) {
+  if (!(k > 0 && k < 1)) return p;
+  const CROUCH = 0.16;
+  const LAND = 0.84;
+  const air = Math.min(1, Math.max(0, (k - CROUCH) / (LAND - CROUCH))); // 0..1 while off the ground
+  const turn = air * air * (3 - 2 * air); // slow start, slow end
+  const arc = Math.sin(air * Math.PI);
+  const tuck = Math.sin(air * Math.PI) ** 0.5; // arms and legs pull in for most of the turn
+  const crouch = k < CROUCH ? Math.sin((k / CROUCH) * Math.PI / 2) : 0;
+  const land = k > LAND ? Math.sin(((k - LAND) / (1 - LAND)) * Math.PI) : 0;
+  const scale = 1 - 0.3 * arc;
+  const angle = turn * Math.PI * 2;
+  const centre = 1.05; // height of the middle of the body, in its own units
+  return {
+    ...p,
+    flip: angle,
+    // Turn around the middle of the body, not the feet.
+    bob: p.bob + 0.45 * arc + centre * (1 - Math.cos(angle)),
+    flipZ: centre * Math.sin(angle),
+    flipScale: scale,
+    armL: p.armL + (2.4 - p.armL) * tuck,
+    armR: p.armR + (2.4 - p.armR) * tuck,
+    armForward: Math.max(p.armForward, 0.9 * tuck),
+    legSwing: p.legSwing + (1.1 - p.legSwing) * tuck,
+    squash: 1 - 0.18 * crouch - 0.2 * land,
   };
 }
 
@@ -132,6 +166,9 @@ export function pose(t, { travel = 0, facing = 1 } = {}) {
     capeAmp: mix(0.05, 0.13),
     eyeOpen: blink ? 0.12 : 1,
     squash: 1,
+    flip: 0,
+    flipZ: 0,
+    flipScale: 1,
     gesture: null,
   };
 }
