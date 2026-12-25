@@ -95,8 +95,8 @@ Optional: for a quick check that a download is intact, compare it with
 
 **With your mouse**
 
-- **Click** your hero: it waves.
-- **Drag** it anywhere on any screen. It stays where you drop it.
+- **Click** your hero: it waves, and now and then it does a backflip too.
+- **Drag** it anywhere on any screen. Let go in mid-air and it falls to the Dock or taskbar below it, bounces a little and lands. Turn off **Fall when I let go** in the menu if you want it to stay exactly where you drop it.
 - **Double-click** it to talk, if you have turned on [Chat](#chat-optional-off-by-default): with
   [Voice](#voice-optional-off-by-default) on, you speak (click once to finish); otherwise
   a typing box opens.
@@ -112,7 +112,9 @@ Optional: for a quick check that a download is intact, compare it with
 | **Stay put** / **Follow cursor** | Stay put: your hero stays where you drop it. Follow cursor: it flies along beside the mouse, then lands when the mouse rests. You cannot grab it while it is following, so switch back to Stay put first. |
 | **Focus timer** | Work and break rounds (25/5, 50/10 or 15/3). Your hero says when to start, dances when the break begins and tells you when to get back to it. |
 | **Extras** | **Morning hello and late-night nudges** (on by default: a good-morning once a day, a "getting late" note after 11 p.m. and a "take a real break" after 2 hours of work). **Celebrate finished downloads** (off by default: watches your Downloads folder and dances when a file finishes; macOS may ask for permission to see Downloads). |
+| **Fall when I let go** | On by default, with **Stay put**. Let go of your hero above the ground and it drops with gravity, bounces and squashes as it lands. Off: it stays where you drop it. Follow cursor never falls. |
 | **Dance!** | Your hero dances for 12 seconds. Click it, or choose **Stop dancing**, to stop. It also dances while it speaks a reply aloud. |
+| **Backflip!** | Your hero crouches, jumps, tucks in and turns once backwards. It shrinks a little in the air so it stays inside its window. It also flips when a download finishes, a break begins or a timer you set goes off, and now and then on a click. It will not flip while you hold it, while it falls, while you are recording or while it is paused. |
 | **Pause** | Freezes your hero, stops reminders, and lets all clicks through. |
 | **Size** | Small, medium or large. |
 | **Speed** | How fast it flies and lands. |
